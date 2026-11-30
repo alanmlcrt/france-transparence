@@ -1,0 +1,7 @@
+{
+  "name": "France Transparence · tableau de bord",
+  "command": ["/usr/bin/env", "NODE_ENV=production", "PORT=8797", "BIND_HOSTS=127.0.0.1,100.122.34.33", "/Users/hermes/.local/bin/node", "serve.mjs"],
+  "port": 8797,
+  "path": "/",
+  "restart": true
+}

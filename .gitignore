@@ -1,6 +1,9 @@
 __pycache__/
 *.pyc
 
+# Environnement Python local (Playwright), cree par python3 -m venv .venv
+.venv/
+
 # Tout ce que le moteur ecrit vit dans data/ et n'est pas versionne : la base
 # collectee, les PDF telecharges, les caches de texte. Le depot se clone vide
 # et se remplit collectivite par collectivite, a la demande.
