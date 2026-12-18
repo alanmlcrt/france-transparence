@@ -164,3 +164,17 @@ collectivites:
       délibérations isolées et pièces jointes. Les décisions du maire (thème
       « Décisions ») et les arrêtés ne sont pas collectés.
     collecteur: data/collecteurs/71306.py
+  "59368":
+    nom: "La Madeleine"
+    type: site
+    url: "https://www.ville-lamadeleine.fr/ma-ville/vie-municipale/conseil-municipal/seances-du-conseil-municipal"
+    verifie_le: "2026-12-15"
+    epci_siren: "200093201"
+    epci_nom: "Métropole Européenne de Lille"
+    notes: >
+      Page officielle avec pagination. La première page liste les séances
+      récentes ; les listes de délibérations, procès-verbaux et comptes rendus
+      sont retenus, convocations, ordres du jour et règlement intérieur écartés.
+      Le suivi démarre à partir des actes datés de 2026 ; les archives plus
+      anciennes ne sont pas rattrapées automatiquement.
+    collecteur: data/collecteurs/59368.py

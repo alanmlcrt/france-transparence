@@ -24,11 +24,11 @@ function base(chemin = CHEMIN_DELIB_DB): DatabaseSync {
   return db;
 }
 
-function lire<T>(sql: string, params: unknown[] = [], chemin = CHEMIN_DELIB_DB): T[] {
+export function lire<T>(sql: string, params: unknown[] = [], chemin = CHEMIN_DELIB_DB): T[] {
   return base(chemin).prepare(sql).all(...(params as never[])) as T[];
 }
 
-function tableExiste(nom: string): boolean {
+export function tableExiste(nom: string): boolean {
   return Boolean(lire<{ n: number }>(
     "SELECT COUNT(*) AS n FROM sqlite_master WHERE type='table' AND name=?", [nom],
   )[0]?.n);
@@ -92,7 +92,7 @@ type LigneReunion = {
 
 /** L'URL vient d'une page publique moissonnée : ne jamais la rendre cliquable
  *  sans vérifier le schéma, une href arbitraire n'a rien à faire dans un lien. */
-function urlPubliqueSure(url: string | null): string | null {
+export function urlPubliqueSure(url: string | null): string | null {
   return url && /^https?:\/\//i.test(url) ? url : null;
 }
 
@@ -205,7 +205,7 @@ function versReunion(l: LigneReunion, persistes: Map<number, TagAutomatique[]>):
 export function reunions(insee?: string, limite = 200): Reunion[] {
   const sql = insee
     ? `${SELECT_REUNIONS} WHERE d.insee=? ORDER BY s.date_seance DESC, d.id DESC LIMIT ?`
-    : `${SELECT_REUNIONS} ORDER BY d.moissonnee_le DESC, d.id DESC LIMIT ?`;
+    : `${SELECT_REUNIONS} ORDER BY s.date_seance DESC, d.id DESC LIMIT ?`;
   const persistes = tagsPersistes({ insee });
   return lire<LigneReunion>(sql, insee ? [insee, limite] : [limite]).map((l) => versReunion(l, persistes));
 }
@@ -315,6 +315,11 @@ export function progressionLecture(c: Pick<CommuneMoissonnee, "nLues" | "nArchiv
   return c.nArchivees ? Math.round((c.nLues / c.nArchivees) * 100) : 0;
 }
 
+/** Actes référencés en base dont le PDF n'est pas encore téléchargé en local. */
+export function resteATelecharger(c: Pick<CommuneMoissonnee, "nReunions" | "nArchivees">): number {
+  return Math.max(0, c.nReunions - c.nArchivees);
+}
+
 export function communeMoissonnee(insee: string): CommuneMoissonnee | null {
   return communesMoissonnees().find((c) => c.insee === insee) ?? null;
 }
@@ -376,6 +381,17 @@ export function montantsDe(id: number): MontantExtrait[] {
     pointOrdreJour: m.point_ordre_jour, nature: m.nature,
     decisionFinanciere: m.decision_financiere, verifie: m.verifie, retenu: m.retenu, explication: m.explication,
   }));
+}
+
+/** Les seuls montants affichables : décidés, vérifiés, retenus, dans un acte lu
+ *  dont le PDF est archivé. Un montant simplement cité dans le débat
+ *  (estimation, historique, budget de référence, part d'un tiers) reste en base
+ *  pour l'audit mais ne sort jamais : être cité n'est pas être décidé. */
+export function decisionsFinancieres(r: Pick<Reunion, "aPdf" | "analysee">, montants: MontantExtrait[]): MontantExtrait[] {
+  if (!r.aPdf || !r.analysee) return [];
+  const decides = montants.filter((m) => m.verifie === 1 && m.retenu === 1 && m.decisionFinanciere === 1);
+  return decides.filter((m, index) => decides.findIndex((autre) => autre.valeur === m.valeur
+    && autre.pointOrdreJour === m.pointOrdreJour && autre.nature === m.nature) === index);
 }
 
 export type PieceCitee = { id: number; nature: string; statut: string };

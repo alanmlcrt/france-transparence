@@ -57,3 +57,16 @@ dashboard/.next/
 dashboard/next-env.d.ts
 dashboard/tsconfig.tsbuildinfo
 node_modules/
+
+# Configurations locales d'outils et MCP (jamais versionnees)
+.codex/
+.mcp.json
+
+# Bases SQLite, artefacts de build et fichiers systeme
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+dist/
+.DS_Store

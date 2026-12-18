@@ -1,10 +1,12 @@
+import { SyntheseVotes } from "@/components/synthese-votes";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Carte, Etat, Tag } from "@/components/dub";
+import { ArrowLeft, ChevronDown, ExternalLink } from "lucide-react";
+import { Etat, Tag } from "@/components/dub";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { dateLongue, montant } from "@/lib/format";
+import { dateLongue, montantAvecUnite, titrePropre } from "@/lib/format";
 import { ACCENT_ETAT, etatLecture, LIBELLES_ETAT } from "@/lib/etat-lecture";
-import { alertesDe, montantsDe, piecesCiteesDe, pointsOrdreJourDe, reunion, syntheseDe } from "@/lib/reunions";
+import { alertesDe, decisionsFinancieres, montantsDe, piecesCiteesDe, pointsOrdreJourDe, reunion, syntheseDe } from "@/lib/reunions";
 
 // Explique la nature d'un montant sans alourdir la fiche : seules les valeurs
 // qu'on est sûr de comprendre y figurent (voir AGENTS.md, invariant 9 — zéro
@@ -26,7 +28,7 @@ export const dynamic = "force-dynamic";
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const r = securise(() => reunion(Number(id)));
-  return { title: r ? r.titre.slice(0, 60) : "Réunion" };
+  return { title: r ? titrePropre(r.titre).slice(0, 60) : "Réunion" };
 }
 
 export default async function PageReunion({ params }: { params: Promise<{ id: string }> }) {
@@ -41,15 +43,7 @@ export default async function PageReunion({ params }: { params: Promise<{ id: st
   const alertes = securise(() => alertesDe(n)) ?? [];
   const points = securise(() => pointsOrdreJourDe(n)) ?? [];
   const synthese = securise(() => syntheseDe(n));
-  // Seules les dépenses actées comptent : un montant simplement mentionné dans
-  // le débat (estimation, historique, budget de référence, part d'un tiers)
-  // reste en base pour l'audit mais ne doit jamais apparaître ici — ce n'est
-  // pas parce qu'un chiffre est cité qu'il a été décidé.
-  const decides = montants.filter((m) => m.verifie === 1 && m.retenu === 1 && m.decisionFinanciere === 1);
-  const impactsFinanciers = decides.filter((montant, index, liste) =>
-    liste.findIndex((autre) => autre.valeur === montant.valeur
-      && autre.pointOrdreJour === montant.pointOrdreJour
-      && autre.nature === montant.nature) === index);
+  const impactsFinanciers = decisionsFinancieres(r, montants);
   // Un montant n'est « masqué » que s'il a été examiné puis écarté — son
   // explication en est la trace. Les candidats bruts jamais relus ne sont pas
   // masqués, ils sont inconnus : les compter reviendrait à annoncer un tri qui
@@ -64,155 +58,166 @@ export default async function PageReunion({ params }: { params: Promise<{ id: st
   // examiné » alors que 21 montants avaient été lus et triés à raison.
   const lu = r.statutLecture === "lu";
 
-  return (
-    <div className="py-10 sm:py-14">
-      <nav aria-label="Fil d’Ariane" className="flex flex-wrap items-center gap-2 text-[12px] text-fog">
-        <Link href="/collectivites" className="hover:underline">Collectivités</Link><span aria-hidden="true">/</span>
-        <Link href={`/collectivites/${r.insee}`} className="hover:underline">{r.commune ?? r.insee}</Link><span aria-hidden="true">/</span>
-        <span className="text-steel">Réunion</span>
-      </nav>
+  const etat = etatLecture(r);
+  const nDecisions = synthese?.nombreDecisions ?? points.filter((p) => p.decision).length;
 
-      <header className="mt-7 border-b border-ash pb-9">
-        <div className="flex flex-wrap gap-2">
-          <Tag accent={ACCENT_ETAT[etatLecture(r)]}>{LIBELLES_ETAT[etatLecture(r)]}</Tag>
-          {r.tags.filter((tag) => tag.categorie === "type").slice(0, 1).map((tag) => <Tag key={tag.libelle} accent="violet">{tag.libelle}</Tag>)}
+  return (
+    <div className="page">
+      <Link href={`/collectivites/${r.insee}`} className="lien"><ArrowLeft size={16} aria-hidden="true" />{r.commune ?? r.insee}</Link>
+
+      <header className="mt-4">
+        <div className="flex flex-wrap gap-x-5 gap-y-1">
+          <Tag accent={ACCENT_ETAT[etat]}>{LIBELLES_ETAT[etat]}</Tag>
+          {r.tags.filter((tag) => tag.categorie === "type").slice(0, 1).map((tag) => <Tag key={tag.libelle} accent="neutral">{tag.libelle}</Tag>)}
         </div>
-        <h1 className="mt-5 max-w-[980px] font-display text-[clamp(30px,5vw,44px)] font-medium leading-[1.08] tracking-[-0.035em]">{r.titre}</h1>
-        <p className="mt-4 text-[13px] text-steel">
-          {r.commune ?? r.insee}{r.dateSeance ? ` · séance du ${dateLongue(r.dateSeance)}` : ""}{r.numero ? ` · n° ${r.numero}` : ""}
-        </p>
-        <div className="mt-7 flex flex-wrap gap-3">
+        <h1 className="mt-4 max-w-[22ch] text-[clamp(32px,4vw,48px)]">{titrePropre(r.titre)}</h1>
+        {r.dateSeance || r.numero ? (
+          <p className="mt-4 text-ink-2">
+            {[r.dateSeance ? `Séance du ${dateLongue(r.dateSeance)}` : null, r.numero ? `n° ${r.numero}` : null].filter(Boolean).join(", ")}
+          </p>
+        ) : null}
+        <div className="mt-8 flex flex-wrap gap-3">
           {/* Pas encore archivé ne veut pas dire introuvable : l'adresse d'origine
               est connue dès la collecte, autant y mener. */}
-          {r.aPdf ? <a href={`/reunions/${r.id}/pdf`} target="_blank" rel="noopener" className="inline-flex min-h-11 items-center rounded-(--radius-buttons) bg-midnight-ink px-4 text-[14px] font-medium text-white hover:bg-graphite">Ouvrir le PDF officiel ↗</a>
-            : r.pdfUrl ? <a href={r.pdfUrl} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center rounded-(--radius-buttons) border border-ash px-4 text-[14px] font-medium hover:bg-paper-mist">Ouvrir sur le site d’origine ↗</a>
-              : <span className="inline-flex min-h-11 items-center rounded-(--radius-buttons) bg-paper-mist px-4 text-[13px] text-fog">Aucune source enregistrée</span>}
-          {/* Pas de bouton vers la collectivité : le fil d'Ariane y mène déjà. */}
+          {r.aPdf ? <a href={`/reunions/${r.id}/pdf`} target="_blank" rel="noopener" className="btn btn--primaire">Ouvrir le PDF officiel</a>
+            : r.pdfUrl ? <a href={r.pdfUrl} target="_blank" rel="noopener noreferrer" className="btn btn--primaire">Ouvrir le PDF d’origine<ExternalLink size={16} aria-hidden="true" /></a>
+              : <p className="text-doux">Aucune source enregistrée</p>}
+          {impactsFinanciers.length > 0 && <a className="btn btn--secondaire" href="#montants">Voir les décisions financières</a>}
         </div>
       </header>
 
-      <section className="grid gap-3 py-8 sm:grid-cols-2 lg:grid-cols-4" aria-label="Synthèse">
-        <Indicateur valeur={synthese?.nombrePresents?.toString() ?? "—"} libelle="présents" />
-        <Indicateur valeur={(synthese?.nombreDecisions ?? points.filter((p) => p.decision).length).toString()} libelle="décisions repérées" />
-        <Indicateur valeur={impactsFinanciers.length.toString()} libelle="décisions financières" />
-        <Indicateur valeur={pieces.length.toString()} libelle="pièces citées" />
-      </section>
+      {synthese?.resume ? (
+        <dl className="faits mt-12" aria-label="Synthèse">
+          <Fait valeur={synthese.nombrePresents} libelle="Élus présents" />
+          <Fait valeur={nDecisions} libelle="Décisions repérées" />
+          <Fait valeur={impactsFinanciers.length} libelle="Décisions financières" />
+          <Fait valeur={pieces.length} libelle="Pièces citées" />
+        </dl>
+      ) : (
+        /* `lu` sans résumé n'existe plus : analyse.py refuse de l'écrire et
+           base.py rend à la lecture ceux d'avant (invariant 6). */
+        <div className="mt-12">
+          <Etat
+            genre="alerte"
+            titre="Ce document n’a pas encore été lu"
+            detail={`${r.aPdf ? "Son PDF est archivé" : "Son PDF n’est pas encore téléchargé"}, mais aucun agent ne l’a lu. Aucune décision, aucun montant et aucun ordre du jour ne sont donc affirmés ici.`}
+          />
+        </div>
+      )}
 
-      <div className="mt-2 grid gap-12 lg:grid-cols-[minmax(0,1.35fr)_minmax(280px,0.65fr)]">
-        <div>
+      <div className="mt-12 grid gap-12 lg:grid-cols-[minmax(0,1fr)_340px] lg:gap-16">
+        <div className="min-w-0 space-y-16">
           {synthese?.resume ? (
-            <section className="border-y border-ash py-8" aria-labelledby="resume-seance">
-              <p className="text-[12px] font-medium uppercase tracking-[0.06em] text-fog">En clair</p>
-              <h2 id="resume-seance" className="mt-1 text-heading-sm font-medium tracking-[-0.02em]">Résumé</h2>
-              <div className="mt-4 max-w-[78ch] space-y-3 text-body-lg leading-7 text-charcoal">
+            <section aria-labelledby="resume-seance">
+              <h2 id="resume-seance">Résumé de la séance</h2>
+              <div className="mt-5 max-w-[68ch] space-y-4 text-[18px] leading-relaxed text-ink-2">
                 {synthese.resume.split("\n\n").map((paragraphe, i) => <p key={i}>{paragraphe}</p>)}
               </div>
             </section>
           ) : null}
 
-          {/* `lu` sans résumé n'existe plus : analyse.py refuse de l'écrire et
-              base.py rend à la lecture ceux d'avant (invariant 6). */}
-          {!synthese?.resume ? (
-            <div className="py-8">
-              <Etat
-                genre="alerte"
-                titre="Ce document n’a pas encore été lu"
-                detail={`${r.aPdf ? "Son PDF est archivé" : "Son PDF n’est pas encore téléchargé"}, mais aucun agent ne l’a encore lu. Rien n’est affirmé ici tant que ce n’est pas fait — ni décision, ni montant, ni ordre du jour.`}
-                action={r.aPdf ? <a href={`/reunions/${r.id}/pdf`} target="_blank" rel="noopener" className="text-[13px] font-medium text-electric-blue hover:underline">Lire le PDF officiel ↗</a>
-                  : r.pdfUrl ? <a href={r.pdfUrl} target="_blank" rel="noopener noreferrer" className="text-[13px] font-medium text-electric-blue hover:underline">Lire le PDF sur le site d’origine ↗</a> : undefined}
-              />
-            </div>
-          ) : null}
-
           {alertes.length > 0 ? <Etat genre="alerte" titre="Un passage contenant probablement des données personnelles a été écarté" detail="Son contenu n’est ni résumé ni affiché dans le dashboard." /> : null}
 
-          <section className="mt-10" aria-labelledby="points-importants">
-            <div className="flex items-end justify-between gap-4 border-b border-ash pb-4">
-              <div><p className="text-[12px] font-medium uppercase tracking-[0.06em] text-fog">Ordre du jour</p><h2 id="points-importants" className="mt-1 text-heading-sm font-medium tracking-[-0.02em]">Points importants</h2></div>
-              {points.length ? <span className="text-[12px] text-fog">{points.length} points</span> : null}
+          {/* Sans montant acté, cette section ne dirait que pourquoi elle est vide :
+              le résumé et les faits le disent déjà, plus haut et mieux. */}
+          {impactsFinanciers.length ? (
+            <section aria-labelledby="montants">
+              <h2 id="montants">Décisions financières{r.dateSeance ? ` ${r.dateSeance.slice(0, 4)}` : ""}</h2>
+              <div className="carte mt-6"><SyntheseVotes votes={impactsFinanciers} /></div>
+              <details className="pli mt-3">
+                <summary><span>Comment ces décisions sont retenues</span><ChevronDown size={18} aria-hidden="true" /></summary>
+                <div className="max-w-[68ch] space-y-3 pb-5 text-ink-2">
+                  <p>Un montant n’apparaît que si le même point contient une décision financière et un résultat de vote explicites. Un chiffre seulement cité dans le débat (estimation, historique, part d’un tiers) n’y figure jamais.</p>
+                  <p>Ces montants ne s’additionnent pas : une garantie d’emprunt, une autorisation de programme ou un plafond voté engagent la collectivité sans être une dépense.</p>
+                  {lu && nNonVerifies ? <p>{nNonVerifies} occurrence{nNonVerifies > 1 ? "s ont" : " a"} été masquée{nNonVerifies > 1 ? "s" : ""} : montant non décidé par un vote explicite, preuve insuffisante, répétition ou arrondi remplacé par le montant final.</p> : null}
+                </div>
+              </details>
+              <div className="carte filets">{impactsFinanciers.map((m, i) => (
+                <article id={`vote-${i}`} key={`${m.valeur}-${m.pointOrdreJour}-${i}`} className="carte-corps scroll-mt-24 target:bg-accent/5">
+                  <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-1">
+                    <p className="chiffre text-[32px] leading-tight font-medium tracking-[-0.03em]">{montantAvecUnite(m.valeur, m.suffixe)}</p>
+                    {NATURE_EXPLIQUEE[m.nature] ? (
+                      <Tooltip>
+                        <TooltipTrigger className="min-h-11 cursor-help font-medium text-ink-2 underline decoration-dotted underline-offset-4">{m.nature}</TooltipTrigger>
+                        <TooltipContent>{NATURE_EXPLIQUEE[m.nature]}</TooltipContent>
+                      </Tooltip>
+                    ) : <span className="font-medium text-ink-2">{m.nature}</span>}
+                  </div>
+                  {m.pointOrdreJour ? <h3 className="mt-3 text-[18px] leading-snug tracking-[-0.01em]">{m.pointOrdreJour}</h3> : null}
+                  {m.explication ? <p className="mt-2 max-w-[68ch] text-ink-2">{m.explication}</p> : null}
+                  <blockquote className="mt-4 max-w-[68ch] border-l-2 border-l-accent pl-4 text-[15px] text-ink">{m.phrase}</blockquote>
+                  <a href={`/reunions/${r.id}/pdf`} target="_blank" rel="noopener" className="lien mt-2">Vérifier dans le PDF</a>
+                </article>
+              ))}</div>
+            </section>
+          ) : null}
+
+          <section aria-labelledby="points-importants">
+            <div className="titre-section">
+              <h2 id="points-importants">Ordre du jour</h2>
+              {points.length ? <p className="text-ink-2">{points.length} point{points.length > 1 ? "s" : ""}</p> : null}
             </div>
-            {synthese?.voteGlobal ? <div className="mt-5 rounded-(--radius-cards) border border-ash bg-paper-mist p-4"><p className="text-[12px] font-medium uppercase tracking-[0.05em] text-fog">Résultat du vote</p><p className="mt-2 text-[14px] font-medium text-charcoal">{synthese.voteGlobal}</p></div> : null}
+            {synthese?.voteGlobal ? <p className="mb-4 text-ink-2"><span className="font-medium text-ink">Résultat du vote : </span>{synthese.voteGlobal}</p> : null}
             {points.length ? (
-              <ol className="divide-y divide-ash">
+              <ol className="filets border-y">
                 {points.map((point) => (
-                  <li key={point.ordre} className="grid gap-3 py-5 sm:grid-cols-[28px_1fr]">
-                    <span className="flex size-7 items-center justify-center rounded-full bg-paper-mist font-mono text-[11px] text-fog">{point.ordre}</span>
+                  <li key={point.ordre} className="grid grid-cols-[28px_minmax(0,1fr)] gap-x-3 py-5">
+                    <span className="tabular-nums text-doux">{point.ordre}</span>
                     <div>
-                      <div className="flex flex-wrap items-center gap-2"><h3 className="font-medium">{point.titre}</h3>{point.est_budget ? <Tag accent="green">Budget</Tag> : null}</div>
-                      {point.decision ? <p className="mt-2 text-[14px] leading-6 text-steel">{point.decision}</p> : null}
-                      {point.resultat_vote ? <p className="mt-2 text-[12px] font-medium text-vivid-green">Vote · {point.resultat_vote}</p> : null}
+                      <h3 className="text-[18px] leading-snug tracking-[-0.01em]">{point.titre}</h3>
+                      {point.decision ? <p className="mt-2 max-w-[68ch] text-ink-2">{point.decision}</p> : null}
+                      {point.resultat_vote ? <p className="mt-2 text-[15px] font-medium text-vert">Vote : {point.resultat_vote}</p> : null}
+                      {point.est_budget ? <p className="meta mt-1">Point budgétaire</p> : null}
                     </div>
                   </li>
                 ))}
               </ol>
-            ) : <p className="py-8 text-[14px] text-fog">{lu ? "Ce document ne se découpe pas en points d’ordre du jour : c’est une pièce unique, pas un procès-verbal de séance." : "Les points apparaîtront quand un agent aura lu le PDF."}</p>}
+            ) : <p className="text-ink-2">{lu ? "Ce document ne se découpe pas en points d’ordre du jour : c’est une pièce unique, pas un procès-verbal de séance." : "Les points apparaîtront quand un agent aura lu le PDF."}</p>}
           </section>
         </div>
 
-        <aside className="space-y-5">
-          <Carte>
-            <h2 className="text-[14px] font-medium">Informations</h2>
-            <dl className="mt-4 space-y-3 text-[13px]">
+        <aside className="space-y-10 lg:sticky lg:top-24 lg:self-start">
+          <section aria-labelledby="informations">
+            <h2 id="informations">Origine de l’acte</h2>
+            <dl className="paires mt-5 border-y">
               <Ligne libelle="Type" valeur={r.tags.find((t) => t.categorie === "type")?.libelle ?? "Délibération"} />
               <Ligne libelle="Source" valeur={r.source === "portail" ? "Portail de délibérations" : "Site communal"} />
               <Ligne libelle="Service" valeur={r.service ?? "Non renseigné"} />
               <Ligne libelle="Direction" valeur={r.direction ?? "Non renseignée"} />
               <Ligne libelle="Rapporteur·e" valeur={r.rapporteur ?? "Non renseigné·e"} />
             </dl>
-          </Carte>
-          <Carte>
-            <h2 className="text-[14px] font-medium">Pièces citées dans le PDF</h2>
-            {/* Une citation, pas une classification : pas de pill colorée ici,
-                réservée aux attributs qu'on peut filtrer (voir dashboard/AGENTS.md). */}
-            {pieces.length ? <><p className="mt-2 text-[12px] leading-5 text-fog">Les documents auxquels l’acte renvoie — convention, devis, marché, annexe… — et qui ne sont pas forcément publiés avec lui. Cette liste prouve seulement qu’ils sont cités : elle ne suppose ni leur présence ni leur absence dans la publication.</p>
-            <ul className="mt-4 divide-y divide-ash text-[13px]">{pieces.map((p) => (
-              <li key={p.id} className="flex items-center justify-between gap-3 py-2 capitalize first:pt-0 last:pb-0">
-                <span className="text-charcoal">{p.nature}</span>
-                {p.statut !== "reperee" ? <span className="text-[12px] text-fog">{p.statut}</span> : null}
-              </li>
-            ))}</ul></> : <p className="mt-3 text-[13px] text-fog">Aucune pièce citée repérée dans le texte.</p>}
-          </Carte>
+          </section>
+          <section aria-labelledby="pieces">
+            <h2 id="pieces">Pièces citées</h2>
+            {/* Une citation, pas une classification : du texte simple, la pastille
+                est réservée aux attributs qu'on peut filtrer (dashboard/AGENTS.md). */}
+            {pieces.length ? <>
+              <p className="mt-2 text-[15px] text-ink-2">L’acte renvoie à ces documents. Rien n’indique ici s’ils sont publiés avec lui.</p>
+              <ul className="filets mt-3 border-y text-[15px]">{pieces.map((p) => (
+                <li key={p.id} className="flex items-center justify-between gap-3 py-3">
+                  <span className="first-letter:uppercase">{p.nature}</span>
+                  {p.statut !== "reperee" ? <span className="text-doux">{p.statut}</span> : null}
+                </li>
+              ))}</ul>
+            </> : <p className="mt-2 text-[15px] text-ink-2">{lu ? "Aucune pièce citée repérée dans le texte." : "Le PDF n’a pas encore été lu."}</p>}
+          </section>
         </aside>
       </div>
-
-      {/* Sans montant acté, cette section ne dirait que pourquoi elle est vide :
-          la carte « Finances » et le résumé le disent déjà, plus haut et mieux. */}
-      {impactsFinanciers.length ? (
-      <section className="mt-12 border-t border-ash pt-10" aria-labelledby="montants">
-        <p className="text-[12px] font-medium uppercase tracking-[0.06em] text-fog">Compréhension financière</p>
-        <h2 id="montants" className="mt-1 text-heading-sm font-medium tracking-[-0.02em]">Décisions financières</h2>
-        <p className="mt-2 max-w-[72ch] text-[14px] leading-6 text-steel">Seuls les montants réellement décidés apparaissent ici : le même point doit contenir à la fois une décision financière et un résultat de vote explicites. Un chiffre seulement cité dans un débat — estimation, historique, budget de référence, part d’un tiers — n’y figure jamais, même s’il ressemble à une décision. Le tag précise la nature exacte : une dépense, une recette, une subvention versée, un financement reçu d’un tiers ne se lisent pas de la même façon — toutes n’apparaissent pas ici sous « dépense ». Une garantie d’emprunt, une autorisation de programme ou un plafond voté engagent la collectivité sans être une dépense : ces montants ne s’additionnent pas aux autres.</p>
-        {lu && nNonVerifies ? <p className="mt-2 text-[12px] text-fog">{nNonVerifies} occurrence{nNonVerifies > 1 ? "s ont" : " a"} été masquée{nNonVerifies > 1 ? "s" : ""} : montant non décidé par un vote explicite, preuve insuffisante, répétition ou arrondi remplacé par le montant final.</p> : null}
-        <div className="mt-5 grid gap-4">{impactsFinanciers.map((m, i) => (
-          <article key={`${m.valeur}-${m.pointOrdreJour}-${i}`} className="rounded-(--radius-cards) border border-ash p-5">
-            <div className="flex flex-wrap items-start justify-between gap-3">
-              <div><p className="text-heading-sm font-medium tabular-nums">{montant(m.valeur)}{m.suffixe ? ` ${m.suffixe}` : " €"}</p><div className="mt-2 flex flex-wrap gap-2">
-                {NATURE_EXPLIQUEE[m.nature] ? (
-                  <Tooltip>
-                    <TooltipTrigger className="cursor-help border-none bg-transparent p-0"><Tag accent="blue">{m.nature}</Tag></TooltipTrigger>
-                    <TooltipContent>{NATURE_EXPLIQUEE[m.nature]}</TooltipContent>
-                  </Tooltip>
-                ) : <Tag accent="blue">{m.nature}</Tag>}
-              </div></div>
-              <a href={`/reunions/${r.id}/pdf`} target="_blank" rel="noopener" className="text-[12px] font-medium text-electric-blue hover:underline">PDF officiel ↗</a>
-            </div>
-            {m.pointOrdreJour ? <p className="mt-4 text-[13px] font-medium leading-5 text-charcoal">{m.pointOrdreJour}</p> : null}
-            {m.explication ? <p className="mt-2 text-[14px] leading-6 text-steel">{m.explication}</p> : null}
-            <blockquote className="mt-4 border-l-2 border-ash pl-4 text-[13px] leading-6 text-fog">{m.phrase}</blockquote>
-          </article>
-        ))}</div>
-      </section>
-      ) : null}
     </div>
   );
 }
 
-function Indicateur({ valeur, libelle }: { valeur: string; libelle: string }) {
-  return <div className="rounded-(--radius-cards) border border-ash p-4"><p className="text-heading-sm font-medium tracking-[-0.03em] tabular-nums">{valeur}</p><p className="mt-1 text-[12px] text-fog">{libelle}</p></div>;
+function Fait({ valeur, libelle }: { valeur: number | null; libelle: string }) {
+  return (
+    <div>
+      <dt className="text-ink-2">{libelle}</dt>
+      {valeur === null ? <dd className="vide">Non renseigné</dd> : <dd>{valeur}</dd>}
+    </div>
+  );
 }
 
 function Ligne({ libelle, valeur }: { libelle: string; valeur: string }) {
-  return <div className="flex items-start justify-between gap-4 border-b border-ash pb-3 last:border-0 last:pb-0"><dt className="text-fog">{libelle}</dt><dd className="max-w-[60%] text-right text-charcoal">{valeur}</dd></div>;
+  return <div><dt>{libelle}</dt><dd>{valeur}</dd></div>;
 }
 
 function securise<T>(fn: () => T): T | null { try { return fn(); } catch { return null; } }

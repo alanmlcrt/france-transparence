@@ -20,9 +20,9 @@ export const LIBELLES_ETAT: Record<EtatLecture, string> = {
   echec: "Lecture échouée",
 };
 
-export const ACCENT_ETAT: Record<EtatLecture, "green" | "orange" | "violet" | "blue"> = {
+export const ACCENT_ETAT: Record<EtatLecture, "green" | "orange" | "neutral" | "blue"> = {
   echec: "orange",
-  "pas-telecharge": "violet",
+  "pas-telecharge": "neutral",
   "pas-analyse": "blue",
   analyse: "green",
 };

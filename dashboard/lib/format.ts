@@ -41,3 +41,17 @@ export function dateLongue(iso?: string | null): string {
   const d = iso ? jour(iso) : null;
   return d ? DATE_LONGUE.format(d) : "—";
 }
+
+/** Intitulé sans le suffixe de fichier laissé par les sites de mairie
+ *  (« … (.pdf - 988.46 Ko) »). Affichage seulement : la base garde l'original. */
+export function titrePropre(titre: string): string {
+  return titre.replace(/\s*\(\s*\.?pdf\s*[-–,]?\s*[\d.,\s]*\s*[kmg]?o\s*\)\s*$/i, "").trim() || titre;
+}
+
+/** « HT » et « TTC » précisent un montant en euros, ils ne remplacent pas
+ *  l'unité. Tout autre suffixe relevé dans l'acte s'affiche tel quel. */
+export function montantAvecUnite(valeur: number, suffixe: string | null): string {
+  const s = suffixe?.trim();
+  if (!s) return `${montant(valeur)}\u00a0€`;
+  return /^(HT|TTC)$/i.test(s) ? `${montant(valeur)}\u00a0€ ${s}` : `${montant(valeur)} ${s}`;
+}

@@ -1,7 +1,8 @@
-import { siBaseAbsente } from "@/components/base-absente";
 import Link from "next/link";
-import { Etat, Tag } from "@/components/dub";
-import { communesMoissonnees, progressionLecture, type CommuneMoissonnee, type TypeCollectivite } from "@/lib/reunions";
+import { ArrowRight } from "lucide-react";
+import { siBaseAbsente } from "@/components/base-absente";
+import { Etat, Jauge, Tag } from "@/components/dub";
+import { communesMoissonnees, progressionLecture, resteATelecharger, type CommuneMoissonnee, type TypeCollectivite } from "@/lib/reunions";
 
 export const metadata = { title: "Collectivités" };
 export const dynamic = "force-dynamic";
@@ -32,56 +33,42 @@ export default async function Collectivites({
     const liste = filtre === "toutes" ? toutes : toutes.filter((c) => c.type === filtre);
 
     return (
-      <div className="py-10 sm:py-14">
-        <header className="max-w-[680px]">
-          <p className="text-[12px] font-medium uppercase tracking-[0.06em] text-fog">Annuaire</p>
-          <h1 className="mt-2 font-display text-[clamp(36px,6vw,48px)] font-medium leading-none tracking-[-0.04em]">Collectivités suivies</h1>
-          <p className="mt-5 text-body-lg text-steel">
-            Communes et intercommunalités présentes dans la base. Une agglomération porte les
-            compétences les plus coûteuses — transports, déchets, eau, voirie — que la commune
-            seule ne décide pas.
+      <div className="page">
+        <header>
+          <h1>Collectivités suivies</h1>
+          <p className="lead mt-5">
+            Une intercommunalité décide des transports, des déchets, de l’eau et de la voirie : ces votes ne passent pas par le conseil municipal.
           </p>
         </header>
 
-        <nav aria-label="Filtrer par type de collectivité" className="mt-8">
-          <ul className="flex flex-wrap items-center gap-1 rounded-(--radius-buttons) border border-ash p-1 sm:inline-flex">
-            {(Object.keys(LIBELLES) as Filtre[]).map((cle) => {
-              const actif = cle === filtre;
-              return (
-                <li key={cle}>
-                  <Link
-                    href={cle === "toutes" ? "/collectivites" : `/collectivites?type=${cle}`}
-                    aria-current={actif ? "page" : undefined}
-                    aria-label={`${LIBELLES[cle]} (${compte[cle]})`}
-                    className={`inline-flex min-h-11 items-center gap-2 rounded-(--radius-buttons) px-3 text-[13px] transition-colors ${
-                      actif
-                        ? "bg-paper-mist font-medium text-charcoal"
-                        : "font-medium text-steel hover:bg-paper-mist/60 hover:text-charcoal"
-                    }`}
-                  >
-                    {LIBELLES[cle]}
-                    <span className="text-[12px] tabular-nums text-fog">{compte[cle]}</span>
-                  </Link>
-                </li>
-              );
-            })}
-          </ul>
+        <nav aria-label="Filtrer par type de collectivité" className="segments mt-8">
+          {(Object.keys(LIBELLES) as Filtre[]).map((cle) => (
+            <Link
+              key={cle}
+              href={cle === "toutes" ? "/collectivites" : `/collectivites?type=${cle}`}
+              aria-current={cle === filtre ? "page" : undefined}
+              aria-label={`${LIBELLES[cle]} (${compte[cle]})`}
+            >
+              {LIBELLES[cle]}
+              <span className="text-doux">{compte[cle]}</span>
+            </Link>
+          ))}
         </nav>
 
-        {liste.length ? (
-          <div className="mt-6 overflow-hidden rounded-(--radius-cards) border border-ash">
-            {liste.map((c) => <Ligne key={c.insee} collectivite={c} />)}
-          </div>
-        ) : (
-          <div className="mt-6">
+        <div className="mt-6">
+          {liste.length ? (
+            <div className="carte filets overflow-hidden">
+              {liste.map((c) => <Ligne key={c.insee} collectivite={c} />)}
+            </div>
+          ) : (
             <Etat
               genre="vide"
               titre={filtre === "epci" ? "Aucune intercommunalité dans la base" : "Aucune commune dans la base"}
               detail="Lancez une moisson sur cette collectivité pour la voir apparaître ici."
-              action={<Link href="/collectivites" className="text-[13px] font-medium text-electric-blue hover:underline">Voir toutes les collectivités</Link>}
+              action={<Link href="/collectivites" className="lien">Voir toutes les collectivités</Link>}
             />
-          </div>
-        )}
+          )}
+        </div>
       </div>
     );
   } catch (erreur) {
@@ -89,31 +76,35 @@ export default async function Collectivites({
   }
 }
 
-function Ligne({ collectivite }: { collectivite: CommuneMoissonnee }) {
-  const progression = progressionLecture(collectivite);
-  const epci = collectivite.type === "epci";
+function Ligne({ collectivite: c }: { collectivite: CommuneMoissonnee }) {
+  const progression = progressionLecture(c);
+  const aTelecharger = resteATelecharger(c);
+  const epci = c.type === "epci";
 
   return (
     <Link
-      href={`/collectivites/${collectivite.insee}`}
-      className="group grid gap-4 border-b border-ash p-5 last:border-b-0 hover:bg-paper-mist sm:grid-cols-[1fr_120px_180px_24px] sm:items-center"
+      href={`/collectivites/${c.insee}`}
+      className="ligne-acte group carte-corps grid gap-6 md:grid-cols-[minmax(0,1fr)_110px_minmax(0,280px)_20px] md:items-center"
     >
       <div>
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-          <h2 className="font-medium group-hover:text-electric-blue">{collectivite.commune ?? collectivite.insee}</h2>
-          <Tag accent={epci ? "violet" : "blue"}>{epci ? "Intercommunalité" : "Commune"}</Tag>
-          {collectivite.suivie ? <Tag accent="green">Suivie</Tag> : null}
+        <h2 className="text-[24px] leading-tight group-hover:text-accent">{c.commune ?? c.insee}</h2>
+        <p className="meta mt-1">{epci ? "SIREN" : "Code INSEE"} {c.insee}</p>
+        <div className="mt-3 flex flex-wrap gap-x-5 gap-y-1">
+          <Tag accent={epci ? "neutral" : "blue"}>{epci ? "Intercommunalité" : "Commune"}</Tag>
+          {c.suivie ? <Tag accent="green">Suivie</Tag> : null}
         </div>
-        <p className="mt-1 font-mono text-[11px] text-fog">
-          {epci ? "SIREN" : "Code INSEE"} {collectivite.insee}
-        </p>
       </div>
-      <p className="text-[13px] text-steel"><span className="font-medium text-charcoal">{collectivite.nReunions}</span> documents</p>
+      <p className="text-ink-2"><span className="chiffre font-medium text-ink">{c.nReunions}</span> acte{c.nReunions > 1 ? "s" : ""}</p>
       <div>
-        <div className="flex justify-between text-[11px] text-fog"><span>{collectivite.nLues} lus sur {collectivite.nArchivees} PDF</span><span>{progression}%</span></div>
-        <div className="mt-2 h-1 rounded-full bg-ash"><div className="h-full rounded-full bg-electric-blue" style={{ width: `${progression}%` }} /></div>
+        <p className="mb-2 flex justify-between gap-4 text-[15px]"><span className="text-ink-2">{c.nArchivees ? `${c.nLues} lus sur ${c.nArchivees} PDF` : "Aucun PDF archivé"}</span>{c.nArchivees ? <span className="chiffre font-medium">{progression} %</span> : null}</p>
+        {c.nArchivees ? <Jauge valeur={progression} /> : null}
+        {aTelecharger > 0 ? (
+          <p className="mt-1.5 text-[13px] text-ink-2">
+            <span className="chiffre font-medium text-ink">{aTelecharger}</span> PDF à télécharger
+          </p>
+        ) : null}
       </div>
-      <span aria-hidden="true" className="hidden text-right text-silver group-hover:text-electric-blue sm:block">→</span>
+      <ArrowRight size={20} aria-hidden="true" className="hidden text-doux group-hover:text-accent md:block" />
     </Link>
   );
 }

@@ -6,7 +6,7 @@ import { BaseDeliberationsAbsente } from "@/lib/reunions";
  *  Le dire, et donner la première action, plutôt qu'un constat d'absence. */
 export function BaseAbsente() {
   return (
-    <div className="py-16">
+    <div className="page">
       <Etat
         genre="vide"
         titre="Aucune collectivité suivie pour l'instant"
@@ -15,13 +15,13 @@ export function BaseAbsente() {
             Le tableau de bord lit une base que rien n&apos;a encore remplie.
             La collecte est faite par un agent, pas par un script : demandez-lui
             de suivre une collectivité.
-            <code className="mt-3 block rounded-(--radius-buttons) border border-ash bg-paper-mist px-3 py-2 text-left text-[13px] text-midnight-ink">
+            <code className="my-4 block rounded-lg bg-surface px-4 py-3 text-[15px] text-ink">
               « Surveille les délibérations de ma commune »
             </code>
-            <span className="mt-3 block">
+            <span className="block">
               Il trouvera où elle publie ses actes, les téléchargera et les
               lira. Si la base n&apos;existe pas encore :{" "}
-              <code className="text-[13px]">python scripts/base.py</code>.
+              <code className="text-[15px]">python scripts/base.py</code>.
             </span>
           </>
         }

@@ -1,9 +1,9 @@
 ---
 name: france-transparence
-description: Surveiller, récupérer et analyser les délibérations, comptes rendus et actes signés d'une commune ou d'un EPCI français (grande ville ou village), archivés dans data/deliberations.db. À utiliser pour planifier le suivi d'une collectivité, télécharger ses derniers actes, analyser une délibération ou une période, repérer les pièces citées, documenter le bénéficiaire d'une subvention ou d'un marché, ou alimenter le tableau de bord « Réunions ».
+description: Surveiller, récupérer et analyser les délibérations, comptes rendus et actes signés d'une commune ou d'un EPCI français (grande ville ou village), archivés dans data/deliberations.db. À utiliser pour planifier le suivi d'une collectivité, télécharger ses derniers actes, analyser une délibération ou une période, repérer les pièces citées, documenter le bénéficiaire d'une subvention ou d'un marché, importer les budgets TotEM et les comptes OFGL/DGFiP, ou alimenter le tableau de bord « Réunions ».
 arguments: mode
 user_invocable: true
-argument-hint: "[surveiller | recuperer | analyser | rattraper | contextualiser] <collectivité ou référence>"
+argument-hint: "[surveiller | recuperer | analyser | rattraper | contextualiser | finances] <collectivité ou référence>"
 license: MIT
 ---
 
@@ -20,6 +20,9 @@ sont mécaniques : ce sont les scripts. **Ne lis que la référence dont le mode
 besoin** (tableau ci-dessous) : c'est ce qui garde une passe hebdomadaire
 courte.
 
+Depuis la racine du dépôt, utiliser `python3` sur macOS/Linux et `python` sur
+Windows pour toutes les commandes Python ci-dessous.
+
 ## Modes
 
 | L'utilisateur veut... | Mode | Ce qui se passe | À lire en plus |
@@ -29,11 +32,36 @@ courte.
 | « analyse la 26/172 », « regarde ce PDF » | **analyser** | Lit un seul acte (`numero` ou `id`), même déjà lu. | `lecture.md` |
 | « ce qui s'est passé en mars » | **rattraper** | Lit tous les actes téléchargés de la période. | `lecture.md` |
 | « c'est quoi cette association ? » | **contextualiser** | Documente le bénéficiaire d'une dépense actée, hors chaîne de preuve. | `contexte.md` |
+| « importe les comptes de X », « budget TotEM de X », « bilan des imports » | **finances** | Bilan en lecture seule ou import local ciblé | [FINANCES.md](../../../FINANCES.md) |
 
 Sans mode précisé : la chaîne complète (collecter puis lire). En commande,
 `/france-transparence <mode> <reste>` : le premier mot fixe le mode, le reste
 se lit comme une demande ordinaire ; sans mode reconnu, traiter toute la
 phrase comme une demande en français.
+
+## Finances publiques
+
+Lire [FINANCES.md](../../../FINANCES.md). Le mode finances suit son propre
+parcours. Le bilan et les gabarits ne déclenchent aucune collecte.
+
+```bash
+python3 scripts/finances.py --etat
+python3 scripts/finances.py --gabarit ofgl-ccas
+python3 scripts/finances.py --gabarit ofgl-commune --identifiant siren
+python3 scripts/finances.py --gabarit dgfip-epl
+python3 scripts/finances.py --gabarit totem-bp
+python3 scripts/finances.py --collectivite CODE --manifeste manifeste.json --fichier export.csv
+```
+
+Importer seulement pour une collectivité nommée, depuis le fichier local
+CSV, JSON ou XML et un manifeste complété après vérification de la source,
+de l’organisme, de l’exercice, du périmètre et des preuves. Documenter toute
+sélection partielle. Consulter `/sources` et la fiche collectivité.
+
+Distinguer les décisions ponctuelles votées prouvées par leur PDF, les
+prévisions votées du budget TotEM et les comptes exécutés OFGL/DGFiP.
+Comparer uniquement des postes équivalents du même organisme, du même
+exercice et du même périmètre. Exclure les décisions ponctuelles du calcul.
 
 ## Le déroulé
 
@@ -60,13 +88,16 @@ python scripts/collecter.py --memoire <code>
 Elle peut dire que la source est **close** : « 0 nouveau » n'y est alors pas
 une absence d'actualité.
 
-**3. Collecter.** Si `data/collecteurs/<code>.py` existe, tout est déjà compris :
+**3. Collecter (état des lieux de l'année en cours).** Toujours dresser un
+**état des lieux complet des données disponibles pour l'année civile en cours**
+(en suivant la pagination du site si besoin) plutôt que de ne télécharger que le
+dernier PDF. Si `data/collecteurs/<code>.py` existe, tout est déjà compris :
 ne rouvre pas de navigateur.
 
 ```bash
-python scripts/collecter.py --insee <code>             # référence, télécharge, journalise
-python scripts/collecter.py --insee <code> --limite 6  # grande ville : n'archive que les 6 plus récents
-python scripts/collecter.py --insee <code> --a-blanc   # montre sans rien écrire
+python scripts/collecter.py --insee <code>             # référence toute l'année, télécharge les PDF manquants, journalise
+python scripts/collecter.py --insee <code> --limite 6  # grande métropole uniquement : inventaire complet, archive les 6 plus récents
+python scripts/collecter.py --insee <code> --a-blanc   # état des lieux à blanc sans rien écrire
 ```
 
 Le script synchronise aussi `data/portails.yaml` vers la base. **« 0 nouveau »

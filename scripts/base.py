@@ -231,7 +231,79 @@ CREATE TABLE IF NOT EXISTS syntheses_reunions (
   -- plutot que d'afficher des fragments de tableau comme un ordre du jour.
   resume            TEXT
 );
+
 """
+
+SCHEMA_FINANCES = """
+-- Contrat indépendant des décisions ponctuelles de montants_extraits.
+CREATE TABLE IF NOT EXISTS organismes_financiers (
+  id INTEGER PRIMARY KEY,
+  collectivite TEXT NOT NULL REFERENCES portails(insee),
+  categorie TEXT NOT NULL CHECK(categorie IN ('commune','epci','ccas_cias','syndicat','budget_annexe','epl')),
+  nom TEXT NOT NULL CHECK(trim(nom)<>''),
+  siren TEXT NOT NULL CHECK(length(siren)=9 AND siren NOT GLOB '*[^0-9]*'),
+  siret TEXT CHECK(length(siret)=14 AND siret NOT GLOB '*[^0-9]*' AND substr(siret,1,9)=siren),
+  insee TEXT CHECK(length(insee)=5 AND (insee NOT GLOB '*[^0-9]*' OR insee GLOB '2[AB][0-9][0-9][0-9]')),
+  CHECK(categorie<>'commune' OR (insee IS NOT NULL AND insee=collectivite)),
+  CHECK(categorie<>'epci' OR siren=collectivite),
+  CHECK(categorie<>'budget_annexe' OR siret IS NOT NULL)
+);
+CREATE UNIQUE INDEX IF NOT EXISTS identite_financiere ON organismes_financiers(collectivite,siren,ifnull(siret,''));
+
+CREATE TABLE IF NOT EXISTS sources_financieres (
+  id INTEGER PRIMARY KEY,
+  source TEXT NOT NULL CHECK(source IN ('ofgl','dgfip','totem','portail')),
+  dataset TEXT NOT NULL CHECK(trim(dataset)<>''),
+  url TEXT NOT NULL CHECK(url LIKE 'https://_%'),
+  verifie_le TEXT NOT NULL CHECK(date(verifie_le,'+0 days') IS verifie_le),
+  ressource TEXT NOT NULL CHECK(trim(ressource)<>''),
+  publication TEXT CHECK(date(publication,'+0 days') IS publication),
+  millesime INTEGER NOT NULL CHECK(millesime BETWEEN 1900 AND 2200),
+  retard TEXT NOT NULL CHECK(trim(retard)<>''),
+  couverture TEXT NOT NULL CHECK(couverture IN ('exhaustive','partielle')),
+  mention TEXT NOT NULL CHECK(trim(mention)<>''),
+  sha256 TEXT NOT NULL CHECK(length(sha256)=64 AND sha256 NOT GLOB '*[^0-9a-f]*'),
+  UNIQUE(id,source)
+);
+
+CREATE TABLE IF NOT EXISTS documents_financiers (
+  id INTEGER PRIMARY KEY,
+  organisme_id INTEGER NOT NULL REFERENCES organismes_financiers(id),
+  source_id INTEGER NOT NULL UNIQUE,
+  source TEXT NOT NULL CHECK(source IN ('ofgl','dgfip','totem','portail')),
+  exercice INTEGER NOT NULL CHECK(exercice BETWEEN 1900 AND 2200),
+  perimetre TEXT NOT NULL CHECK(perimetre IN ('budget_principal','budget_annexe','consolide','etablissement_rattache')),
+  type_document TEXT NOT NULL,
+  nature TEXT NOT NULL CHECK(nature IN ('previsionnel_vote','execute_comptable')),
+  reference TEXT NOT NULL CHECK(trim(reference)<>''),
+  justification_perimetre TEXT NOT NULL CHECK(trim(justification_perimetre)<>''),
+  FOREIGN KEY(source_id,source) REFERENCES sources_financieres(id,source),
+  CHECK((nature='previsionnel_vote' AND source IN ('totem','portail') AND
+         type_document IN ('budget_primitif','budget_supplementaire','decision_modificative','budget_totem'))
+     OR (nature='execute_comptable' AND (
+         (source='ofgl' AND type_document='agregat_ofgl') OR
+         (source='dgfip' AND type_document='balance_comptable') OR
+         (source IN ('portail','totem') AND type_document IN ('compte_administratif','compte_financier_unique'))))),
+  UNIQUE(organisme_id,exercice,perimetre,source,type_document,reference)
+);
+
+CREATE TABLE IF NOT EXISTS lignes_financieres (
+  id INTEGER PRIMARY KEY,
+  document_id INTEGER NOT NULL REFERENCES documents_financiers(id),
+  compte TEXT, chapitre TEXT, fonction TEXT,
+  libelle TEXT NOT NULL CHECK(trim(libelle)<>''),
+  section TEXT NOT NULL CHECK(section IN ('fonctionnement','investissement')),
+  sens TEXT NOT NULL CHECK(sens IN ('depense','recette')),
+  montant_centimes INTEGER NOT NULL CHECK(typeof(montant_centimes)='integer'),
+  unite TEXT NOT NULL CHECK(unite='EUR'),
+  preuve TEXT NOT NULL CHECK(trim(preuve)<>''),
+  -- Clé métier attestée, facultative. NULL exclut tout rapprochement.
+  poste TEXT CHECK(trim(poste)<>''),
+  UNIQUE(document_id,preuve),
+  UNIQUE(document_id,section,sens,poste)
+);
+"""
+SCHEMA += SCHEMA_FINANCES
 
 # Une piece citee designe un TYPE de document, pas une occurrence : « annexes »
 # et « annexe » sont la meme chose, « arrete » n'est qu'un « arrêté » dont
@@ -464,7 +536,7 @@ def _tables_seules(schema):
     toutes en IF NOT EXISTS, elles ne touchent pas a l'existant.
     """
     return "\n".join(l for l in schema.splitlines()
-                     if not l.startswith("CREATE INDEX"))
+                     if not l.startswith(("CREATE INDEX", "CREATE UNIQUE INDEX")))
 
 
 def db(path=DB_DEFAUT):
@@ -761,7 +833,21 @@ def _selftest():
         con = db(chemin)
         assert con.execute("SELECT MAX(decision_financiere) FROM montants_extraits").fetchone()[0] == 0
         assert {r[0] for r in con.execute("SELECT statut_lecture FROM deliberations")} == {"brut"}
+        # Simuler une base antérieure aux finances, puis rejouer la migration.
+        tables = ("lignes_financieres", "documents_financiers",
+                  "sources_financieres", "organismes_financiers")
+        actes = list(con.execute("SELECT id,titre FROM deliberations ORDER BY id"))
+        assert actes
+        for table in tables:
+            assert _colonnes(con, table)
+            con.execute(f"DROP TABLE {table}")
+        con.commit()
         con.close()
+        for _ in range(2):
+            con = db(chemin)
+            assert all(_colonnes(con, table) for table in tables)
+            assert actes == list(con.execute("SELECT id,titre FROM deliberations ORDER BY id"))
+            con.close()
     finally:
         import shutil
         shutil.rmtree(dossier, ignore_errors=True)

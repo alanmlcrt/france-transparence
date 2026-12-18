@@ -9,7 +9,9 @@ décrit **comment modifier le projet**. Pour **l'utiliser**, voir
 Recenser les délibérations et comptes rendus des conseils locaux français,
 n'importe lesquels, grande ville, village ou intercommunalité, en relever les
 montants votés et les pièces citées, et les répertorier dans un tableau de bord
-où chaque montant renvoie à l'acte PDF qui le prouve.
+où chaque montant de délibération renvoie à l'acte PDF qui le prouve.
+Les prévisions budgétaires et les comptes exécutés ont leurs propres preuves
+structurées et leur propre chaîne d'import, décrites dans FINANCES.md.
 
 **Aucun script ne cherche où une collectivité publie, et c'est le choix
 structurant du projet.** Un agent ouvre le site avec un navigateur, trouve la
@@ -57,6 +59,8 @@ scripts/base.py         cree et migre la base. Aucun reseau, aucun jugement :
 scripts/collecter.py    rejoue la collecte d'une collectivite DEJA reperee en
                         executant son collecteur dedie. Il ne cherche rien et
                         refuse une collectivite qui n'en a pas.
+scripts/finances.py     import local sur demande, bilan en lecture seule et
+                        gabarits pour les budgets et comptes publics.
 scripts/analyse.py      la plume de l'agent : ecrit une lecture (montants,
                         points, pieces, resume) en une transaction depuis un
                         JSON UTF-8, et refuse ce qui violerait un invariant.
@@ -109,9 +113,9 @@ versionné.
 Ils prévalent sur toute autre pratique du projet — un document de conception,
 une habitude de code, un ticket. En cas de conflit, l'invariant l'emporte.
 
-1. **Un montant porte sa source.** Chaque ligne collectée renvoie à l'acte
-   PDF qui la prouve, servi depuis son chemin enregistré en base — jamais un
-   chemin fourni par le client. Un montant sans PDF associé est un défaut de
+1. **Un montant porte sa source.** Chaque montant de délibération renvoie à l'acte
+   PDF qui le prouve, servi depuis son chemin enregistré en base — jamais un
+   chemin fourni par le client. Un montant d’acte sans PDF associé est un défaut de
    livraison, pas une approximation.
 2. **Une adresse ouverte, jamais devinée.** `data/portails.yaml` et la table
    `portails` ne reçoivent une entrée qu'après avoir ouvert l'URL et y avoir
@@ -138,7 +142,8 @@ une habitude de code, un ticket. En cas de conflit, l'invariant l'emporte.
    ouvre `data/deliberations.db` en lecture stricte (`readOnly`, refusé par le
    moteur SQLite lui-même) : c'est son seul mode. Écrivent en base l'agent qui
    exécute le skill (par `scripts/analyse.py` et `scripts/collecter.py`), et
-   `scripts/base.py` pour le seul schéma.
+   `scripts/base.py` pour le seul schéma. L’import explicite par
+   `scripts/finances.py` écrit uniquement dans les quatre tables financières.
 5. **Données personnelles écartées.** Les points repérés par l'agent qui
    lit un acte sont consignés comme une alerte — le seul intitulé du
    point de l'ordre du jour, jamais son contenu. Ni affichées en masse, ni
@@ -201,6 +206,14 @@ une habitude de code, un ticket. En cas de conflit, l'invariant l'emporte.
     Ne jamais additionner automatiquement les sommes hétérogènes ou répétées
     d'un procès-verbal.
 
+12. **Trois niveaux de preuve.** Conserver les décisions dans les actes.
+    Les budgets structurés et comptes exécutés exigent un manifeste vérifié,
+    une ressource identifiée, son SHA-256 et une référence par ligne. Importer
+    un seul organisme pour une collectivité nommée. Distinguer couverture
+    partielle, retard et absence de données. Le rapprochement porte sur le
+    même organisme, exercice, périmètre et poste comptable attesté. Aucun
+    cumul automatique des actes, budgets, modifications ou versions.
+
 ## Conventions de code
 
 - **Dépendances comptées.** `scripts/base.py` : bibliothèque standard
@@ -216,6 +229,14 @@ une habitude de code, un ticket. En cas de conflit, l'invariant l'emporte.
   l'agent. La frontière n'est pas « script contre agent », c'est « rejouer un
   jugement déjà fait » contre « le faire ». Le projet a payé cher pour la
   trouver.
+- **État des lieux complet de l'année en cours.** Lors de la découverte ou de
+  la collecte d'une collectivité, l'agent recense **tous** les actes disponibles
+  pour l'année civile en cours (en parcourant la pagination si nécessaire) au
+  lieu de ne télécharger que le dernier PDF publié. `collecter.py --insee <code>`
+  référence tout en base et télécharge les PDF manquants ; réserver `--limite`
+  aux très grandes métropoles aux recueils massifs, tout en gardant l'inventaire
+  complet de l'année en cours en base (les PDF non encore téléchargés restent
+  visibles dans le tableau de bord).
 - **Un automatisme périmé doit échouer bruyamment.** Un collecteur garde dans
   `ATTENDU` le nombre d'actes vus au dernier passage vérifié. Un site refait ne
   provoque aucune erreur : la page répond, les liens ont bougé, la collecte
@@ -251,8 +272,11 @@ une habitude de code, un ticket. En cas de conflit, l'invariant l'emporte.
 python scripts/base.py --selftest         # schema, migrations, miroir du skill
 python scripts/collecter.py --selftest    # lecture de page, dates, garde-fou
 python scripts/analyse.py --selftest      # ecriture d'une lecture, refus
-cd dashboard && npm test                  # lecture de la base
-cd dashboard && npm run typecheck
+python scripts/finances.py --selftest     # imports, refus, bilan et gabarits
+cd dashboard
+npm test                  # lecture de la base
+npm run typecheck
+npm run build
 ```
 
 Tous doivent passer avant toute fusion. Sans réseau : ils construisent leurs

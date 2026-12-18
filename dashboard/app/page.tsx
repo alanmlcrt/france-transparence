@@ -1,113 +1,142 @@
-import { siBaseAbsente } from "@/components/base-absente";
 import Link from "next/link";
-import { ArrowFillLink } from "@/components/block/arrow-fill-link";
-import { Tag } from "@/components/dub";
-import { nombre } from "@/lib/format";
+import { ArrowRight, Search } from "lucide-react";
+import { BarresEquilibre } from "@/components/barres";
+import { siBaseAbsente } from "@/components/base-absente";
+import { Jauge, Tag } from "@/components/dub";
 import { TableauReunions } from "@/components/reunions-table";
-import { communesMoissonnees, progressionLecture, reunions, statistiques } from "@/lib/reunions";
+import { equilibres } from "@/lib/equilibres";
+import { finances } from "@/lib/finances";
+import { dateLongue, montantAvecUnite, nombre } from "@/lib/format";
+import {
+  communesMoissonnees, decisionsFinancieres, montantsDe, progressionLecture, resteATelecharger, reunions, statistiques,
+  type CommuneMoissonnee,
+} from "@/lib/reunions";
 
 export const dynamic = "force-dynamic";
+
+const pluriel = (v: number, un: string, plusieurs: string) => `${nombre(v)} ${v > 1 ? plusieurs : un}`;
 
 export default function Accueil() {
   try {
     const stats = statistiques();
     const villes = communesMoissonnees();
-    const recentes = reunions(undefined, 6);
+    const toutes = reunions(undefined, -1);
+    // La séance lue la plus récente qui porte au moins une décision chiffrée.
+    const acte = toutes.find((r) => r.aPdf && r.analysee && r.nMontantsSurs > 0);
+    const decisions = acte ? decisionsFinancieres(acte, montantsDe(acte.id)) : [];
+    const couverture = villes.length === 1
+      ? villes[0].commune ?? villes[0].insee
+      : pluriel(stats.collectivites, "collectivité", "collectivités");
 
     return (
-      <div className="py-10 sm:py-14">
-        <section className="grid gap-10 border-b border-ash pb-12 lg:grid-cols-[minmax(0,1.25fr)_minmax(300px,0.75fr)] lg:items-end">
-          <div>
-            <h1 className="font-display text-[clamp(40px,7vw,64px)] font-medium leading-[0.98] tracking-[-0.045em]">
-              Comprendre ce que décide votre ville.
-            </h1>
-            <p className="mt-6 max-w-[62ch] text-body-lg text-steel">
-              Les comptes rendus publics sont rassemblés, lus et classés automatiquement. Chaque information reste reliée au PDF officiel qui la prouve.
-            </p>
-            <div className="mt-7 flex flex-wrap items-center gap-3">
-              {/* Composant ObsidianUI (components/block/arrow-fill-button) :
-                  recoloré sur nos tokens, pas ses orange/blanc par défaut. */}
-              <ArrowFillLink
-                href="/collectivites"
-                bgColor="#2563eb"
-                textColor="#ffffff"
-                fillBgColor="#ffffff"
-                fillTextColor="#2563eb"
-                hoverFillBgColor="#ffffff"
-                hoverFillTextColor="#2563eb"
-              >
-                Parcourir les collectivités
-              </ArrowFillLink>
-              <Link href="/reunions" className="inline-flex min-h-12 items-center rounded-(--radius-buttons) border border-ash px-4 text-[14px] font-medium hover:bg-paper-mist">
-                Voir toutes les réunions
-              </Link>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-2 overflow-hidden rounded-(--radius-cards) border border-ash bg-canvas-white">
-            <Metrique valeur={stats.collectivites} libelle="collectivités" />
-            <Metrique valeur={stats.reunions} libelle="actes collectés" bordGauche />
-            <Metrique valeur={stats.lues} libelle="PDF analysés" bordHaut />
-            <Metrique valeur={stats.montants} libelle="décisions financières" bordGauche bordHaut />
-          </div>
-        </section>
-
-        <section className="py-12" aria-labelledby="villes-recentes">
-          <div className="mb-6 flex items-end justify-between gap-4">
+      <>
+        <section className="hero">
+          <div className="entree">
             <div>
-              <p className="text-[12px] font-medium uppercase tracking-[0.06em] text-fog">Territoires</p>
-              <h2 id="villes-recentes" className="mt-1 text-heading font-medium tracking-[-0.025em]">Collectivités dans la base</h2>
+              <h1>Les délibérations de votre commune, preuve à l’appui</h1>
+              <p className="lead mt-6">
+                La base couvre {couverture} : {pluriel(stats.reunions, "acte collecté", "actes collectés")}, {pluriel(stats.lues, "lu et résumé", "lus et résumés")}.
+              </p>
             </div>
-            <Link href="/collectivites" className="text-[13px] font-medium text-electric-blue hover:underline">Toutes les collectivités →</Link>
+            <form action="/reunions" method="get" role="search" className="mt-8 flex flex-col gap-3 sm:flex-row">
+              <label className="recherche">
+                <Search size={18} aria-hidden="true" />
+                <span className="sr-only">Objet, service ou mot du résumé</span>
+                <input name="q" type="search" placeholder="Subvention, voirie, école…" />
+              </label>
+              <button type="submit" className="btn btn--primaire">Rechercher un acte</button>
+            </form>
           </div>
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {villes.slice(0, 6).map((ville) => {
-              const progression = progressionLecture(ville);
-              const epci = ville.type === "epci";
-              return (
-                <Link key={ville.insee} href={`/collectivites/${ville.insee}`} className="group rounded-(--radius-cards) border border-ash p-5 transition-colors hover:border-smoke hover:bg-paper-mist/50">
-                  <div className="flex items-start justify-between gap-3">
-                    <div>
-                      <h3 className="text-body-lg font-medium group-hover:text-electric-blue">{ville.commune ?? ville.insee}</h3>
-                      <p className="mt-1 font-mono text-[11px] text-fog">
-                        {epci ? "SIREN" : "INSEE"} {ville.insee}
-                      </p>
-                    </div>
-                    <span aria-hidden="true" className="text-silver group-hover:text-electric-blue">↗</span>
-                  </div>
-                  <p className="mt-3 flex flex-wrap gap-2">
-                    <Tag accent={epci ? "violet" : "blue"}>{epci ? "Intercommunalité" : "Commune"}</Tag>
-                    {ville.suivie ? <Tag accent="green">Suivie</Tag> : null}
-                  </p>
-                  <div className="mt-6 flex items-center justify-between text-[12px] text-steel">
-                    <span>{ville.nReunions} documents</span><span>{progression}% des PDF lus</span>
-                  </div>
-                  <div className="mt-2 h-1 overflow-hidden rounded-full bg-ash"><div className="h-full rounded-full bg-electric-blue" style={{ width: `${progression}%` }} /></div>
-                </Link>
-              );
-            })}
+
+          {acte && decisions.length ? (
+            <section className="carte overflow-hidden" aria-labelledby="dernieres-decisions">
+              <div className="border-b px-6 py-5">
+                <h2 id="dernieres-decisions">Dernières décisions financières</h2>
+                <p className="meta mt-1">{acte.commune ?? acte.insee}{acte.dateSeance ? `, séance du ${dateLongue(acte.dateSeance)}` : ""}</p>
+              </div>
+              <ul className="decisions">
+                {decisions.slice(0, 4).map((m, i) => (
+                  <li key={i}>
+                    <Link href={`/reunions/${acte.id}#montants`}>
+                      <strong className="chiffre">{montantAvecUnite(m.valeur, m.suffixe)}</strong>
+                      <span className="meta">{m.nature}</span>
+                      {m.pointOrdreJour ? <span className="col-span-2 line-clamp-2 text-[15px] leading-snug text-ink-2">{m.pointOrdreJour}</span> : null}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+              <div className="flex flex-wrap justify-between gap-x-6 border-t px-6 py-2">
+                <Link href={`/reunions/${acte.id}#montants`} className="lien">Voir {decisions.length > 1 ? `les ${decisions.length} décisions` : "la décision"}<ArrowRight size={16} aria-hidden="true" /></Link>
+                <a href={`/reunions/${acte.id}/pdf`} target="_blank" rel="noopener" className="lien">Ouvrir le PDF</a>
+              </div>
+            </section>
+          ) : null}
+        </section>
+
+        <section className="section" aria-labelledby="collectivites">
+          <div className="titre-section">
+            <h2 id="collectivites">Collectivités suivies</h2>
+            <Link href="/collectivites" className="lien">Voir toutes les collectivités<ArrowRight size={16} aria-hidden="true" /></Link>
+          </div>
+          <div className="space-y-6">
+            {villes.slice(0, 6).map((ville) => <CarteCollectivite key={ville.insee} ville={ville} />)}
           </div>
         </section>
 
-        <section className="border-t border-ash pt-12" aria-labelledby="dernieres-reunions">
-          <div className="mb-6">
-            <p className="text-[12px] font-medium uppercase tracking-[0.06em] text-fog">Derniers ajouts</p>
-            <h2 id="dernieres-reunions" className="mt-1 text-heading font-medium tracking-[-0.025em]">Réunions récentes</h2>
+        <section className="section pb-18 lg:pb-28" aria-labelledby="dernieres-reunions">
+          <div className="titre-section">
+            <h2 id="dernieres-reunions">Réunions récentes</h2>
+            <Link href="/reunions" className="lien">Voir toutes les réunions<ArrowRight size={16} aria-hidden="true" /></Link>
           </div>
-          <TableauReunions liste={recentes} />
+          <TableauReunions liste={toutes.slice(0, 6)} />
         </section>
-      </div>
+      </>
     );
   } catch (erreur) {
     return siBaseAbsente(erreur);
   }
 }
 
-function Metrique({ valeur, libelle, bordGauche = false, bordHaut = false }: { valeur: number; libelle: string; bordGauche?: boolean; bordHaut?: boolean }) {
+function CarteCollectivite({ ville }: { ville: CommuneMoissonnee }) {
+  const epci = ville.type === "epci";
+  const progression = progressionLecture(ville);
+  const aTelecharger = resteATelecharger(ville);
+  const fiche = `/collectivites/${ville.insee}`;
+  const documents = finances(ville.insee);
+  // Le compte de la collectivité elle-même : jamais celui de son CCAS, dont
+  // les montants ne se lisent pas à la même place.
+  const compte = documents
+    .filter((d) => d.categorie === ville.type && d.perimetre === "budget_principal" && equilibres(d).length)
+    .sort((a, b) => b.exercice - a.exercice)[0];
+
   return (
-    <div className={`p-5 sm:p-6 ${bordGauche ? "border-l border-ash" : ""} ${bordHaut ? "border-t border-ash" : ""}`}>
-      <p className="text-[clamp(26px,4vw,36px)] font-medium tracking-[-0.04em] tabular-nums">{nombre(valeur)}</p>
-      <p className="mt-1 text-[12px] text-fog">{libelle}</p>
-    </div>
+    <article className={`carte carte-corps grid gap-10 ${compte ? "lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1fr)] lg:gap-16" : ""}`}>
+      <div className="flex flex-col">
+        <Tag accent={epci ? "neutral" : "blue"}>{epci ? "Intercommunalité" : "Commune"}</Tag>
+        <h3 className="mt-3 text-[clamp(24px,2.4vw,30px)] leading-tight tracking-[-0.03em]">{ville.commune ?? ville.insee}</h3>
+        <p className="meta mt-1">{epci ? "SIREN" : "Code INSEE"} {ville.insee}{ville.suivie ? ", suivie chaque semaine" : ""}</p>
+        <div className="mt-8">
+          <p className="mb-3 flex justify-between gap-4"><span className="text-ink-2">{ville.nArchivees ? `${ville.nLues} lus sur ${ville.nArchivees} PDF archivés` : "Aucun PDF archivé"}</span>{ville.nArchivees ? <span className="chiffre font-medium">{progression} %</span> : null}</p>
+          {ville.nArchivees ? <Jauge valeur={progression} /> : null}
+          {aTelecharger > 0 ? (
+            <p className="mt-2.5 text-[14px] text-ink-2">
+              <span className="chiffre font-medium text-ink">{aTelecharger}</span> PDF à télécharger sur <span className="chiffre">{ville.nReunions}</span> référencé{ville.nReunions > 1 ? "s" : ""}
+            </p>
+          ) : null}
+        </div>
+        <div className="mt-8 lg:mt-auto lg:pt-8">
+          <Link href={fiche} className="btn btn--secondaire">Ouvrir la fiche</Link>
+        </div>
+      </div>
+      {compte ? (
+        <div>
+          <div className="mb-6 flex flex-wrap items-center justify-between gap-x-6">
+            <h4>Compte exécuté {compte.exercice}</h4>
+            <Link href={`${fiche}?vue=comptes&exercice=${compte.exercice}#finances`} className="lien">Voir la source<ArrowRight size={16} aria-hidden="true" /></Link>
+          </div>
+          <BarresEquilibre points={equilibres(compte)} />
+        </div>
+      ) : null}
+    </article>
   );
 }

@@ -80,3 +80,24 @@ Ce chemin est relatif à la racine du dépôt (le parent de `data/`) ;
 ancienne.
 Quand la copie archivée manque, la fiche mène à l'URL d'origine, en la
 distinguant de l'archive : l'une est figée et empreintée, l'autre peut changer.
+
+## Provenance et finances
+
+La route dynamique `/sources` sépare les fiches publiques de référence de
+l’inventaire réel. Compter les adresses par `portails.type` et les actes par
+`deliberations.source` indépendamment. Afficher les références même en
+l’absence de base. Les adresses cliquables passent par `urlPubliqueSure`.
+
+`lib/finances.ts` réutilise la connexion SQLite en lecture seule de
+`lib/reunions.ts`. Vérifier les quatre tables par `tableExiste` pour préserver
+la lecture des anciennes bases. Une erreur SQL reste visible.
+Sur chaque fiche collectivité, réserver les décisions aux actes analysés
+avec PDF. Les prévisions et comptes structurés renvoient à leur import,
+avec couverture, retard, millésime et empreinte.
+
+Seul `rapprocher` fournit les paires affichées. Exiger une prévision annuelle
+et une exécution pour le même organisme, exercice et périmètre, avec une clé
+de poste attestée et des dimensions comptables identiques. Lire les centimes
+en texte et calculer en BigInt. Prévision nulle, taux indisponible.
+Les tests de `test/finances.test.ts` utilisent une base temporaire supprimée
+après fermeture de la connexion.

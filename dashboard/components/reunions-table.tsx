@@ -2,8 +2,9 @@
 
 import Link from "next/link";
 import { useMemo, useState } from "react";
+import { ExternalLink } from "lucide-react";
 import { Tag } from "@/components/dub";
-import { dateLongue } from "@/lib/format";
+import { dateLongue, titrePropre } from "@/lib/format";
 import { ACCENT_ETAT, etatLecture, LIBELLES_ETAT, type EtatLecture } from "@/lib/etat-lecture";
 import type { Reunion } from "@/lib/reunions";
 
@@ -14,7 +15,7 @@ function Chevron({ ouvert }: { ouvert: boolean }) {
   return (
     <svg
       viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"
-      className="shrink-0 text-fog"
+      className="shrink-0 text-doux"
       // Rotation en style inline : Tailwind v4 pilote `rotate` et non
       // `transform`, et la classe utilitaire ne prenait pas ici. Le repli
       // `prefers-reduced-motion` de globals.css neutralise la transition.
@@ -29,7 +30,7 @@ function Chevron({ ouvert }: { ouvert: boolean }) {
 /** Même trait que Chevron, à la verticale : indicateur de tri sur un en-tête. */
 function FlecheTri({ direction }: { direction: "asc" | "desc" }) {
   return (
-    <svg viewBox="0 0 12 12" width="10" height="10" aria-hidden="true" className="shrink-0 text-electric-blue"
+    <svg viewBox="0 0 12 12" width="10" height="10" aria-hidden="true" className="shrink-0 text-accent"
       style={{ rotate: direction === "desc" ? "180deg" : "0deg" }}>
       <path d="M2.5 7.5 L6 4 L9.5 7.5" fill="none" stroke="currentColor"
         strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
@@ -92,14 +93,36 @@ const COLONNES: Array<{ cle: Colonne; libelle: string; besoinVille?: boolean; al
   { cle: "source", libelle: "Source", alignDroite: true },
 ];
 
+const TRIS_MOBILES: Array<{ valeur: string; libelle: string }> = [
+  { valeur: "", libelle: "Par date de séance" },
+  { valeur: "titre:asc", libelle: "Titre, A → Z" },
+  { valeur: "date:desc", libelle: "Séance, plus récente" },
+  { valeur: "date:asc", libelle: "Séance, plus ancienne" },
+  { valeur: "collectivite:asc", libelle: "Collectivité, A → Z" },
+  { valeur: "lecture:asc", libelle: "Lecture, du moins avancé au plus avancé" },
+  { valeur: "signaux:desc", libelle: "Signaux, les plus nombreux" },
+  { valeur: "source:desc", libelle: "Source, archive d’abord" },
+];
+
+function signauxDe(r: Reunion) {
+  return {
+    montants: r.nMontantsSurs ? `${r.nMontantsSurs} montant${r.nMontantsSurs > 1 ? "s" : ""}` : null,
+    pieces: r.nPiecesCitees ? `${r.nPiecesCitees} ${r.nPiecesCitees > 1 ? "pièces" : "pièce"}` : null,
+  };
+}
+
 export function TableauReunions({ liste, afficherVille = true }: { liste: Reunion[]; afficherVille?: boolean }) {
   const [tri, setTri] = useState<{ colonne: Colonne; direction: "asc" | "desc" } | null>(null);
   const groupes = useMemo(() => grouperParDate(liste), [liste]);
   // La date la plus récente est ouverte : c'est celle qu'on vient consulter.
-  const [ouverts, setOuverts] = useState<Set<string>>(() => new Set(groupes.slice(0, 1).map((g) => g.cle)));
+  // Les suivantes s'ouvrent tant que l'ensemble tient à l'écran (huit lignes).
+  const [ouverts, setOuverts] = useState<Set<string>>(() => {
+    let lignes = 0;
+    return new Set(groupes.filter((g, i) => (lignes += g.lignes.length) <= 8 || i === 0).map((g) => g.cle));
+  });
 
   if (liste.length === 0) {
-    return <p className="rounded-(--radius-cards) border border-ash px-5 py-10 text-center text-[14px] text-fog">Aucune réunion dans cette vue.</p>;
+    return <p className="carte carte-corps text-ink-2">Aucune réunion dans cette vue.</p>;
   }
 
   const nColonnes = afficherVille ? 6 : 5;
@@ -122,104 +145,185 @@ export function TableauReunions({ liste, afficherVille = true }: { liste: Reunio
     return null; // un troisième clic revient au regroupement par date
   });
 
+  const valeurTri = tri ? `${tri.colonne}:${tri.direction}` : "";
+
   return (
-    <div className="scroll-fade-x overflow-x-auto rounded-(--radius-cards) border border-ash bg-canvas-white">
-      <table className="w-full min-w-[820px] border-collapse text-left">
-        <caption className="sr-only">Réunions et délibérations collectées, regroupées par date de séance ou triées par colonne</caption>
-        <thead>
-          <tr className="border-b border-ash text-[12px] font-medium uppercase tracking-[0.05em] text-fog">
-            {COLONNES.filter((c) => !c.besoinVille || afficherVille).map((c) => {
-              const actif = tri?.colonne === c.cle;
-              return (
-                <th key={c.cle} scope="col" aria-sort={actif ? (tri!.direction === "asc" ? "ascending" : "descending") : "none"}
-                  className={`py-3 pr-4 first:pl-4 last:pl-4 ${c.alignDroite ? "text-right" : ""}`}>
-                  <button
-                    type="button"
-                    onClick={() => basculerTri(c.cle)}
-                    className={`inline-flex min-h-7 items-center gap-1.5 rounded-(--radius-buttons) hover:text-charcoal ${c.alignDroite ? "flex-row-reverse" : ""} ${actif ? "text-charcoal" : ""}`}
-                  >
-                    {c.libelle}
-                    {actif ? <FlecheTri direction={tri!.direction} /> : null}
-                  </button>
-                </th>
-              );
-            })}
-          </tr>
-        </thead>
-        {trieeAPlat ? (
-          <tbody>
-            {trieeAPlat.map((r, i) => (
-              <Ligne key={r.id} r={r} afficherVille={afficherVille} delaiMs={Math.min(i, 8) * 15} />
+    <div className="carte overflow-hidden">
+      {/* Sous 1024px, une table à six colonnes se lit mieux en liste : chaque
+          acte garde son titre, sa collectivité, son état et sa source sans
+          couper les colonnes au bord de l'écran. Le tri reste disponible. */}
+      <div className="lg:hidden">
+        <label className="flex items-center gap-3 px-5 py-2 text-doux">
+          Trier
+          <select
+            aria-label="Trier les réunions"
+            value={valeurTri}
+            onChange={(evenement) => {
+              const valeur = evenement.target.value;
+              if (!valeur) {
+                setTri(null);
+                return;
+              }
+              const [colonne, direction] = valeur.split(":") as [Colonne, "asc" | "desc"];
+              setTri({ colonne, direction });
+            }}
+            className="min-h-11 min-w-0 flex-1 bg-transparent font-medium text-ink"
+          >
+            {TRIS_MOBILES.map((option) => (
+              <option key={option.valeur} value={option.valeur}>{option.libelle}</option>
             ))}
-          </tbody>
+          </select>
+        </label>
+
+        {trieeAPlat ? (
+          <ul>
+            {trieeAPlat.map((r) => (
+              <LigneMobile key={r.id} r={r} afficherVille={afficherVille} montrerDate />
+            ))}
+          </ul>
         ) : groupes.map((groupe) => {
           const ouvert = ouverts.has(groupe.cle);
-          const idCorps = `date-${groupe.cle}`;
           return (
-            <tbody key={groupe.cle} id={idCorps} className="border-t border-ash first:border-t-0">
-              <tr>
-                <th scope="colgroup" colSpan={nColonnes} className="p-0 font-normal">
-                  <button
-                    type="button"
-                    onClick={() => basculer(groupe.cle)}
-                    aria-expanded={ouvert}
-                    aria-controls={idCorps}
-                    className="flex min-h-11 w-full items-center gap-2.5 px-4 py-2.5 text-left transition-colors hover:bg-paper-mist"
-                  >
-                    <Chevron ouvert={ouvert} />
-                    <span className="text-[13px] font-medium text-charcoal">{groupe.libelle}</span>
-                    <span className="ml-auto text-[12px] tabular-nums text-fog">
-                      {groupe.lignes.length} document{groupe.lignes.length > 1 ? "s" : ""}
-                    </span>
-                  </button>
-                </th>
-              </tr>
-              {ouvert ? groupe.lignes.map((r, i) => (
-                <Ligne key={r.id} r={r} afficherVille={afficherVille} delaiMs={Math.min(i, 8) * 15} />
-              )) : null}
-            </tbody>
+            <section key={groupe.cle}>
+              <button
+                type="button"
+                onClick={() => basculer(groupe.cle)}
+                aria-expanded={ouvert}
+                className="groupe"
+              >
+                <Chevron ouvert={ouvert} />
+                <span>{groupe.libelle}</span>
+                <span className="ml-auto font-normal tabular-nums text-doux">
+                  {groupe.lignes.length} acte{groupe.lignes.length > 1 ? "s" : ""}
+                </span>
+              </button>
+              {ouvert ? (
+                <ul>
+                  {groupe.lignes.map((r) => (
+                    <LigneMobile key={r.id} r={r} afficherVille={afficherVille} />
+                  ))}
+                </ul>
+              ) : null}
+            </section>
           );
         })}
-      </table>
+      </div>
+
+      <div className="hidden lg:block">
+        <table className="registre">
+          <caption className="sr-only">Réunions et délibérations collectées, regroupées par date de séance ou triées par colonne</caption>
+          <thead>
+            <tr>
+              {COLONNES.filter((c) => !c.besoinVille || afficherVille).map((c) => {
+                const actif = tri?.colonne === c.cle;
+                return (
+                  <th key={c.cle} scope="col" aria-sort={actif ? (tri!.direction === "asc" ? "ascending" : "descending") : "none"}
+                    className={c.alignDroite ? "droite" : undefined}>
+                    <button
+                      type="button"
+                      onClick={() => basculerTri(c.cle)}
+                      className={`inline-flex min-h-11 items-center gap-1.5 hover:text-ink ${c.alignDroite ? "flex-row-reverse" : ""} ${actif ? "text-ink" : ""}`}
+                    >
+                      {c.libelle}
+                      {actif ? <FlecheTri direction={tri!.direction} /> : null}
+                    </button>
+                  </th>
+                );
+              })}
+            </tr>
+          </thead>
+          {trieeAPlat ? (
+            <tbody>
+              {trieeAPlat.map((r) => (
+                <Ligne key={r.id} r={r} afficherVille={afficherVille} />
+              ))}
+            </tbody>
+          ) : groupes.map((groupe) => {
+            const ouvert = ouverts.has(groupe.cle);
+            const idCorps = `date-${groupe.cle}`;
+            return (
+              <tbody key={groupe.cle} id={idCorps}>
+                <tr>
+                  <th scope="colgroup" colSpan={nColonnes} className="p-0! font-normal">
+                    <button
+                      type="button"
+                      onClick={() => basculer(groupe.cle)}
+                      aria-expanded={ouvert}
+                      aria-controls={idCorps}
+                      className="groupe"
+                    >
+                      <Chevron ouvert={ouvert} />
+                      <span>{groupe.libelle}</span>
+                      <span className="ml-auto font-normal tabular-nums text-doux">
+                        {groupe.lignes.length} acte{groupe.lignes.length > 1 ? "s" : ""}
+                      </span>
+                    </button>
+                  </th>
+                </tr>
+                {ouvert ? groupe.lignes.map((r) => (
+                  <Ligne key={r.id} r={r} afficherVille={afficherVille} />
+                )) : null}
+              </tbody>
+            );
+          })}
+        </table>
+      </div>
     </div>
   );
 }
 
-function Ligne({ r, afficherVille, delaiMs }: { r: Reunion; afficherVille: boolean; delaiMs: number }) {
+function Source({ r }: { r: Reunion }) {
+  if (r.aPdf) return <a href={`/reunions/${r.id}/pdf`} target="_blank" rel="noopener" className="lien">Ouvrir le PDF</a>;
+  if (r.pdfUrl) return <a href={r.pdfUrl} target="_blank" rel="noopener noreferrer" className="lien">Site d’origine<ExternalLink size={14} aria-hidden="true" /></a>;
+  return <span className="text-doux">Aucune source</span>;
+}
+
+function LigneMobile({ r, afficherVille, montrerDate = false }: { r: Reunion; afficherVille: boolean; montrerDate?: boolean }) {
+  const etat = etatLecture(r);
+  const signaux = signauxDe(r);
   return (
-    <tr className="ligne-entree group border-t border-ash align-middle" style={{ animationDelay: `${delaiMs}ms` }}>
-      <td className="max-w-[420px] py-4 pr-4 pl-[42px]">
-        <Link href={`/reunions/${r.id}`} className="block font-medium leading-5 text-charcoal group-hover:text-electric-blue">
-          {r.titre}
+    <li className="border-t px-5 py-4">
+      <Link href={`/reunions/${r.id}`} className="flex min-h-11 items-center leading-snug font-medium hover:text-accent">
+        {titrePropre(r.titre)}
+      </Link>
+      <p className="meta">
+        {[afficherVille ? r.commune ?? r.insee : null, montrerDate ? dateLongue(r.dateSeance) : null, r.numero ? `n° ${r.numero}` : null, signaux.montants, signaux.pieces].filter(Boolean).join(", ")}
+      </p>
+      <div className="mt-1 flex flex-wrap items-center justify-between gap-x-4">
+        <Tag accent={ACCENT_ETAT[etat]}>{LIBELLES_ETAT[etat]}</Tag>
+        <Source r={r} />
+      </div>
+    </li>
+  );
+}
+
+function Ligne({ r, afficherVille }: { r: Reunion; afficherVille: boolean }) {
+  const signaux = signauxDe(r);
+  return (
+    <tr className="ligne-acte group">
+      <td className="w-[42%]">
+        <Link href={`/reunions/${r.id}`} className="flex min-h-11 items-center text-[16px] leading-snug font-medium text-ink group-hover:text-accent">
+          {titrePropre(r.titre)}
         </Link>
-        {r.numero ? <p className="mt-1 text-[12px] text-fog">n° {r.numero}</p> : null}
+        {r.numero ? <p className="meta">n° {r.numero}</p> : null}
       </td>
-      <td className="py-4 pr-4 text-[13px] whitespace-nowrap text-steel">{dateLongue(r.dateSeance)}</td>
+      <td className="whitespace-nowrap">{dateLongue(r.dateSeance)}</td>
       {afficherVille ? (
-        <td className="py-4 pr-4 whitespace-nowrap">
-          <Link href={`/collectivites/${r.insee}`} className="text-[13px] font-medium hover:underline">
+        <td className="whitespace-nowrap">
+          <Link href={`/collectivites/${r.insee}`} className="inline-flex min-h-11 items-center hover:text-accent hover:underline">
             {r.commune ?? r.insee}
           </Link>
         </td>
       ) : null}
-      <td className="py-4 pr-4 whitespace-nowrap">
+      <td>
         <Tag accent={ACCENT_ETAT[etatLecture(r)]}>{LIBELLES_ETAT[etatLecture(r)]}</Tag>
       </td>
-      <td className="py-4 pr-4 text-right text-[12px] tabular-nums text-steel whitespace-nowrap">
-        {r.nMontantsSurs ? `${r.nMontantsSurs} montant${r.nMontantsSurs > 1 ? "s" : ""}` : "—"}
-        {r.nPiecesCitees ? <span className="block">{`${r.nPiecesCitees} ${r.nPiecesCitees > 1 ? "pièces" : "pièce"}`}</span> : null}
+      <td className="droite whitespace-nowrap tabular-nums">
+        {signaux.montants}
+        {signaux.pieces ? <span className="block">{signaux.pieces}</span> : null}
+        {!signaux.montants && !signaux.pieces ? "—" : null}
       </td>
-      <td className="py-4 pr-4 pl-4 text-right whitespace-nowrap">
-        {r.aPdf ? (
-          <a href={`/reunions/${r.id}/pdf`} target="_blank" rel="noopener" className="text-[13px] font-medium text-electric-blue hover:underline">
-            PDF
-          </a>
-        ) : r.pdfUrl ? (
-          <a href={r.pdfUrl} target="_blank" rel="noopener noreferrer" className="text-[13px] font-medium text-steel hover:text-electric-blue hover:underline">
-            Site d’origine ↗
-          </a>
-        ) : <span className="text-[12px] text-silver">Aucune source</span>}
-      </td>
+      <td className="droite whitespace-nowrap"><Source r={r} /></td>
     </tr>
   );
 }

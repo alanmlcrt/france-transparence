@@ -1,68 +1,116 @@
-import type { Metadata } from "next";
+import { Host_Grotesk, JetBrains_Mono } from "next/font/google";
+import type { Metadata, Viewport } from "next";
 import Link from "next/link";
 import { ViewTransition } from "react";
-import { NavLiens } from "@/components/nav-liens";
+import { Cockpit, Theme } from "@/components/cockpit";
 import { CommandPalette } from "@/components/command-palette";
+import { Marque, MenuMobile, NavLiens } from "@/components/nav-liens";
 import "./globals.css";
+
+const host = Host_Grotesk({
+  subsets: ["latin"],
+  variable: "--font-host",
+});
+const mono = JetBrains_Mono({
+  subsets: ["latin"],
+  variable: "--font-jetbrains",
+});
+
+const description =
+  "Les délibérations et comptes rendus des conseils municipaux, collectés " +
+  "commune par commune, avec les budgets et les comptes publics disponibles.";
 
 export const metadata: Metadata = {
   title: {
-    default: "France Transparence",
-    template: "%s — France Transparence",
+    default: "France Transparence, les délibérations des collectivités",
+    template: "%s | France Transparence",
   },
-  description:
-    "Les délibérations et comptes rendus des conseils municipaux, collectés " +
-    "commune par commune, avec l'acte signé à l'appui de chaque montant.",
+  description,
+  openGraph: {
+    type: "website",
+    locale: "fr_FR",
+    siteName: "France Transparence",
+    title: "France Transparence, les délibérations des collectivités",
+    description,
+  },
+  other: {
+    "page-type": "software",
+    "site-kind": "software",
+  },
 };
 
-export default function RootLayout({ children }: { children: React.ReactNode }) {
+export const viewport: Viewport = {
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#eef0f3" },
+    { media: "(prefers-color-scheme: dark)", color: "#0b0c0e" },
+  ],
+};
+
+export default function RootLayout({
+  children,
+}: {
+  children: React.ReactNode;
+}) {
   return (
-    <html lang="fr" data-scroll-behavior="smooth">
-      <head><meta name="theme-color" content="#ffffff" /></head>
+    <html
+      suppressHydrationWarning
+      className={`${host.variable} ${mono.variable}`}
+      lang="fr"
+      data-type="software"
+    >
+      <head>
+        <script
+          dangerouslySetInnerHTML={{
+            __html:
+              'try{if(localStorage.getItem("ft-theme")==="dark")document.documentElement.classList.add("dark")}catch{}',
+          }}
+        />
+      </head>
       <body>
-        <a
-          href="#contenu"
-          className="sr-only focus:not-sr-only focus:fixed focus:top-4 focus:left-4 focus:z-50 focus:rounded-(--radius-buttons) focus:bg-midnight-ink focus:px-4 focus:py-3 focus:text-canvas-white"
-        >
+        <a href="#contenu" className="saut-contenu">
           Aller au contenu
         </a>
-        <Navigation />
-        <main id="contenu" className="mx-auto w-full max-w-(--container-page) px-4 sm:px-6">
-          <ViewTransition default="page">{children}</ViewTransition>
-        </main>
-        <Pied />
+        <Cockpit>
+          <header className="site-header">
+            <div className="wrap barre">
+              <Marque />
+              <NavLiens />
+              <div className="barre-actions">
+                <CommandPalette />
+                <Theme />
+                <MenuMobile />
+              </div>
+            </div>
+          </header>
+          <main id="contenu" className="site-main">
+            <ViewTransition default="page">
+              <div className="wrap">{children}</div>
+            </ViewTransition>
+          </main>
+          <Pied />
+        </Cockpit>
       </body>
     </html>
   );
 }
 
-function Navigation() {
-  return (
-    <nav
-      aria-label="Navigation principale"
-      className="sans-impression mx-auto flex w-full max-w-(--container-page) items-center justify-between gap-4 border-b border-ash px-4 py-4 sm:px-6"
-    >
-      <Link
-        href="/"
-        className="inline-flex min-h-11 min-w-0 items-center gap-2 rounded-(--radius-buttons) pr-1 text-[13px] font-semibold tracking-[-0.01em] hover:text-electric-blue sm:text-[15px]"
-      >
-        {/* Même fichier que le favicon (app/icon.svg) : une seule source pour
-            la marque, jamais deux dessins à faire diverger. */}
-        <img src="/icon.svg" alt="" width={24} height={24} className="size-6 shrink-0 max-[359px]:hidden" />
-        <span className="whitespace-nowrap">France&nbsp;Transparence</span>
-      </Link>
-      <div className="flex items-center gap-3">
-        <CommandPalette />
-        <NavLiens />
-      </div>
-    </nav>
-  );
-}
-
 function Pied() {
   return (
-    <footer className="mx-auto mt-16 w-full max-w-(--container-page) border-t border-ash px-4 py-8 text-[12px] leading-5 text-fog sm:px-6">
-      <p>Lecture seule · Chaque montant renvoie à l&rsquo;acte signé qui le prouve.</p>
+    <footer className="site-footer sans-impression">
+      <div className="wrap">
+        <div>
+          <p className="font-medium">France Transparence</p>
+          <p className="meta mt-2 max-w-[52ch]">
+            Chaque décision renvoie à son acte, chaque donnée financière à sa
+            source publique.
+          </p>
+        </div>
+        <nav aria-label="Pied de page" className="pied-liens">
+          <Link href="/collectivites" className="hover:text-accent">Collectivités</Link>
+          <Link href="/reunions" className="hover:text-accent">Réunions</Link>
+          <Link href="/sources" className="hover:text-accent">Sources</Link>
+        </nav>
+      </div>
     </footer>
   );
 }

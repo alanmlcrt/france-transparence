@@ -6,6 +6,7 @@ import { SearchIcon } from "lucide-react";
 import {
   CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList,
 } from "@/components/ui/command";
+import { titrePropre } from "@/lib/format";
 import { Kbd } from "@/components/ui/kbd";
 
 type Commune = { insee: string; commune: string | null; type: "commune" | "epci" };
@@ -64,11 +65,11 @@ export function CommandPalette() {
         type="button"
         onClick={() => setOuvert(true)}
         aria-label="Rechercher"
-        className="inline-flex min-h-9 items-center justify-center gap-2 rounded-(--radius-buttons) border border-ash px-2.5 text-[13px] text-fog hover:bg-paper-mist hover:text-charcoal sm:px-3"
+        className="btn btn--recherche"
       >
-        <SearchIcon aria-hidden="true" className="size-4 shrink-0" />
-        <span className="hidden sm:inline">Rechercher</span>
-        <Kbd className="hidden sm:inline-flex">⌘K</Kbd>
+        <SearchIcon aria-hidden="true" className="size-[18px] shrink-0" />
+        <span className="hidden lg:inline">Rechercher</span>
+        <Kbd className="hidden lg:inline-flex">⌘K</Kbd>
       </button>
       <CommandDialog
         open={ouvert}
@@ -85,7 +86,7 @@ export function CommandPalette() {
               {donnees.communes.map((c) => (
                 <CommandItem key={c.insee} value={`${c.commune ?? c.insee} ${c.insee}`} onSelect={() => aller(`/collectivites/${c.insee}`)}>
                   {c.commune ?? c.insee}
-                  <span className="ml-auto text-[11px] text-fog">{c.type === "epci" ? "Intercommunalité" : "Commune"}</span>
+                  <span className="ml-auto text-sm text-doux">{c.type === "epci" ? "Intercommunalité" : "Commune"}</span>
                 </CommandItem>
               ))}
             </CommandGroup>
@@ -94,8 +95,8 @@ export function CommandPalette() {
             <CommandGroup heading="Réunions">
               {donnees.reunions.map((r) => (
                 <CommandItem key={r.id} value={`${r.titre} ${r.commune ?? r.insee}`} onSelect={() => aller(`/reunions/${r.id}`)}>
-                  <span className="truncate">{r.titre}</span>
-                  <span className="ml-auto shrink-0 text-[11px] text-fog">{r.commune ?? r.insee}</span>
+                  <span className="truncate">{titrePropre(r.titre)}</span>
+                  <span className="ml-auto shrink-0 text-sm text-doux">{r.commune ?? r.insee}</span>
                 </CommandItem>
               ))}
             </CommandGroup>

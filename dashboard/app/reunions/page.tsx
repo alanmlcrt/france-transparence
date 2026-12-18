@@ -1,5 +1,8 @@
 import { siBaseAbsente } from "@/components/base-absente";
 import Link from "next/link";
+import { Search, X } from "lucide-react";
+import { FormulaireFiltres } from "@/components/filtres-auto";
+import { dateLongue } from "@/lib/format";
 import { TableauReunions } from "@/components/reunions-table";
 import { LIBELLES_ETAT, type EtatLecture } from "@/lib/etat-lecture";
 import { communesMoissonnees, optionsTags, reunionsFiltrees, type FiltresReunions } from "@/lib/reunions";
@@ -38,60 +41,88 @@ export default async function Reunions({ searchParams }: { searchParams: Promise
     };
     const communes = communesMoissonnees();
     const tags = optionsTags();
-    const filtreActif = Object.entries(params).some(([k, v]) => v && k !== "page");
+
+    const nomVille = (insee: string) => communes.find((c) => c.insee === insee)?.commune ?? insee;
+    const actifs = ([
+      ["q", params.q && `« ${params.q} »`],
+      ["insee", params.insee && nomVille(params.insee)],
+      ["etat", filtres.etat && LIBELLES_ETAT[filtres.etat]],
+      ["type", params.type],
+      ["theme", params.theme],
+      ["signal", params.signal],
+      ["du", params.du && `Depuis le ${dateLongue(params.du)}`],
+      ["au", params.au && `Jusqu’au ${dateLongue(params.au)}`],
+    ] as [keyof Parametres, string | undefined][]).filter(([, v]) => v) as [keyof Parametres, string][];
+    const sans = (cle: keyof Parametres) => {
+      const q = new URLSearchParams(Object.entries(params).filter(([k, v]) => v && k !== "page" && k !== cle) as [string, string][]);
+      const s = q.toString();
+      return s ? `/reunions?${s}` : "/reunions";
+    };
 
     return (
-      <div className="py-10 sm:py-14">
-        <header className="flex flex-wrap items-end justify-between gap-6">
-          <div className="max-w-[690px]">
-            <p className="text-[12px] font-medium uppercase tracking-[0.06em] text-fog">Base documentaire</p>
-            <h1 className="mt-2 font-display text-[clamp(36px,6vw,48px)] font-medium leading-none tracking-[-0.04em]">Toutes les réunions</h1>
-            <p className="mt-5 text-body-lg text-steel">Recherchez par ville, période, état de lecture, sujet ou signal utile.</p>
-          </div>
-          <p className="rounded-(--radius-pill) bg-paper-mist px-3 py-2 text-[12px] font-medium text-steel">{toutes.length} résultat{toutes.length > 1 ? "s" : ""}{pages > 1 ? ` · page ${page} sur ${pages}` : ""}</p>
-        </header>
+      <div className="page">
+        <h1>Réunions et délibérations</h1>
 
-        <form method="get" action="/reunions" role="search" className="mt-8 rounded-(--radius-cards) border border-ash bg-paper-mist/50 p-4">
-          <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-4">
-            <Champ label="Rechercher" large>
-              <input name="q" type="search" defaultValue={params.q ?? ""} placeholder="Objet, numéro, service, ou mot du résumé…" className="controle-filtre" />
-            </Champ>
-            <Champ label="Ville">
-              <select name="insee" defaultValue={params.insee ?? ""} className="controle-filtre"><option value="">Toutes</option>{communes.map((c) => <option key={c.insee} value={c.insee}>{c.commune ?? c.insee}</option>)}</select>
-            </Champ>
-            <Champ label="Lecture">
-              <select name="etat" defaultValue={params.etat ?? ""} className="controle-filtre">
-                <option value="">Tous les états</option>
+        <FormulaireFiltres method="get" action="/reunions" role="search" className="mt-8">
+          <div className="flex flex-col gap-3 sm:flex-row">
+            <label className="recherche">
+              <Search size={18} aria-hidden="true" />
+              <span className="sr-only">Rechercher</span>
+              <input name="q" type="search" defaultValue={params.q ?? ""} placeholder="Objet, numéro, service, mot du résumé" />
+            </label>
+            <button type="submit" className="btn btn--primaire">Rechercher un acte</button>
+          </div>
+
+          <div className="filtres mt-3 flex flex-wrap gap-2">
+            <Filtre label="Collectivité" actif={!!params.insee}>
+              <select name="insee" defaultValue={params.insee ?? ""}><option value="">Toutes</option>{communes.map((c) => <option key={c.insee} value={c.insee}>{c.commune ?? c.insee}</option>)}</select>
+            </Filtre>
+            <Filtre label="Lecture" actif={!!filtres.etat}>
+              <select name="etat" defaultValue={filtres.etat ?? ""}>
+                <option value="">Tous</option>
                 {(Object.keys(LIBELLES_ETAT) as EtatLecture[]).map((etat) => <option key={etat} value={etat}>{LIBELLES_ETAT[etat]}</option>)}
               </select>
-            </Champ>
+            </Filtre>
             {tags.types.length ? (
-            <Champ label="Type">
-              <select name="type" defaultValue={params.type ?? ""} className="controle-filtre"><option value="">Tous les types</option>{tags.types.map((type) => <option key={type}>{type}</option>)}</select>
-            </Champ>) : null}
+              <Filtre label="Type" actif={!!params.type}>
+                <select name="type" defaultValue={params.type ?? ""}><option value="">Tous</option>{tags.types.map((type) => <option key={type}>{type}</option>)}</select>
+              </Filtre>) : null}
             {tags.themes.length ? (
-            <Champ label="Thème">
-              <select name="theme" defaultValue={params.theme ?? ""} className="controle-filtre"><option value="">Tous les thèmes</option>{tags.themes.map((theme) => <option key={theme}>{theme}</option>)}</select>
-            </Champ>) : null}
+              <Filtre label="Thème" actif={!!params.theme}>
+                <select name="theme" defaultValue={params.theme ?? ""}><option value="">Tous</option>{tags.themes.map((theme) => <option key={theme}>{theme}</option>)}</select>
+              </Filtre>) : null}
             {tags.signals.length ? (
-            <Champ label="Signal utile">
-              <select name="signal" defaultValue={params.signal ?? ""} className="controle-filtre"><option value="">Tous les signaux</option>{tags.signals.map((signal) => <option key={signal}>{signal}</option>)}</select>
-            </Champ>) : null}
-            <Champ label="Du"><input name="du" type="date" defaultValue={params.du ?? ""} className="controle-filtre" /></Champ>
-            <Champ label="Au"><input name="au" type="date" defaultValue={params.au ?? ""} className="controle-filtre" /></Champ>
-            <div className="flex items-end gap-2">
-              <button type="submit" className="min-h-11 flex-1 rounded-(--radius-buttons) bg-midnight-ink px-4 text-[14px] font-medium text-white hover:bg-graphite">Filtrer</button>
-              {filtreActif ? <Link href="/reunions" className="inline-flex min-h-11 items-center rounded-(--radius-buttons) border border-ash bg-white px-3 text-[13px] font-medium hover:bg-paper-mist">Effacer</Link> : null}
-            </div>
+              <Filtre label="Signal" actif={!!params.signal}>
+                <select name="signal" defaultValue={params.signal ?? ""}><option value="">Tous</option>{tags.signals.map((signal) => <option key={signal}>{signal}</option>)}</select>
+              </Filtre>) : null}
+            <Filtre label="Séance depuis le" actif={!!params.du}>
+              <input name="du" type="date" defaultValue={params.du ?? ""} />
+            </Filtre>
+            <Filtre label="Séance jusqu’au" actif={!!params.au}>
+              <input name="au" type="date" defaultValue={params.au ?? ""} />
+            </Filtre>
           </div>
-        </form>
+        </FormulaireFiltres>
 
-        <div className="mt-6"><TableauReunions liste={liste} /></div>
+        <div className="mt-10 mb-4 flex min-h-11 flex-wrap items-center gap-x-3 gap-y-2">
+          <p className="mr-2 text-[20px] font-medium tracking-[-0.02em]">
+            {toutes.length} acte{toutes.length > 1 ? "s" : ""}
+            {pages > 1 ? <span className="font-normal text-doux">, page {page} sur {pages}</span> : null}
+          </p>
+          {actifs.map(([cle, libelle]) => (
+            <Link key={cle} href={sans(cle)} className="puce-filtre" aria-label={`Retirer le filtre ${libelle}`}>
+              {libelle}<X size={16} aria-hidden="true" />
+            </Link>
+          ))}
+          {actifs.length > 1 ? <Link href="/reunions" className="lien">Effacer les filtres</Link> : null}
+        </div>
+
+        <TableauReunions liste={liste} />
         {pages > 1 ? (
-          <nav aria-label="Pages de résultats" className="mt-6 flex items-center justify-between gap-3 text-[13px] font-medium">
-            {page > 1 ? <Link href={lienPage(page - 1)} className="inline-flex min-h-11 items-center rounded-(--radius-buttons) border border-ash px-4 hover:bg-paper-mist">← Précédents</Link> : <span />}
-            <span className="text-fog">Page {page} sur {pages}</span>
-            {page < pages ? <Link href={lienPage(page + 1)} className="inline-flex min-h-11 items-center rounded-(--radius-buttons) border border-ash px-4 hover:bg-paper-mist">Suivants →</Link> : <span />}
+          <nav aria-label="Pages de résultats" className="mt-6 flex items-center justify-between gap-3">
+            {page > 1 ? <Link href={lienPage(page - 1)} className="btn btn--secondaire">Page précédente</Link> : <span />}
+            <span className="text-doux">Page {page} sur {pages}</span>
+            {page < pages ? <Link href={lienPage(page + 1)} className="btn btn--secondaire">Page suivante</Link> : <span />}
           </nav>
         ) : null}
       </div>
@@ -101,8 +132,13 @@ export default async function Reunions({ searchParams }: { searchParams: Promise
   }
 }
 
-function Champ({ label, children, large = false }: { label: string; children: React.ReactNode; large?: boolean }) {
-  return <label className={`block ${large ? "lg:col-span-2" : ""}`}><span className="mb-1.5 block text-[11px] font-medium text-steel">{label}</span>{children}</label>;
+function Filtre({ label, actif, children }: { label: string; actif: boolean; children: React.ReactNode }) {
+  return (
+    <label className="filtre" data-actif={actif || undefined}>
+      <span>{label}</span>
+      {children}
+    </label>
+  );
 }
 
 function etatValide(etat?: string): EtatLecture | undefined {
